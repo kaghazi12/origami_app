@@ -197,6 +197,17 @@ export class Db {
     this.commit({ ...this.state, sessionUserId: null });
   }
 
+  /** What's wrong with a username, or null: for checking as you type, by the same rules as saving. */
+  usernameProblem(handle: string, selfId?: string): string | null {
+    try {
+      this.checkProfile({ handle }, selfId);
+      return null;
+    } catch (e) {
+      if (e instanceof StoreError) return e.message;
+      throw e;
+    }
+  }
+
   private checkProfile(p: { handle?: string; name?: string; bio?: string }, selfId?: string) {
     if (p.handle !== undefined) {
       const h = p.handle.trim().toLowerCase();
@@ -473,14 +484,27 @@ export class Db {
     return c;
   }
 
-  /** Your own comments, or any comment on your own design. */
-  deleteComment(id: string) {
+  /** Your own comments, or any comment on your own design. Returns the comment, for undo. */
+  deleteComment(id: string): Comment | undefined {
     const me = this.requireMe();
     const c = this.state.comments.find((x) => x.id === id);
-    if (!c) return;
+    if (!c) return undefined;
     const d = this.state.designs[c.designId];
     if (c.authorId !== me.id && d?.authorId !== me.id) throw new StoreError('You can only delete your own comments.');
     this.commit({ ...this.state, comments: this.state.comments.filter((x) => x.id !== id) });
+    return c;
+  }
+
+  /** Undo a deletion: put the comment back where it was, by the same rules as deleting it. */
+  restoreComment(c: Comment) {
+    const me = this.requireMe();
+    const d = this.state.designs[c.designId];
+    if (!d || d.status !== 'published') throw new StoreError('That design isn’t published any more.');
+    if (c.authorId !== me.id && d.authorId !== me.id) throw new StoreError('You can only restore your own comments.');
+    if (!this.state.users[c.authorId]) throw new StoreError('That profile doesn’t exist any more.');
+    if (this.state.comments.some((x) => x.id === c.id)) return;
+    const comments = [...this.state.comments, c].sort((x, y) => x.createdAt - y.createdAt);
+    this.commit({ ...this.state, comments });
   }
 
   // ------------------------------------------------------------------------------------------

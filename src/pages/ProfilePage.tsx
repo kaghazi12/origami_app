@@ -10,6 +10,7 @@ import { TextArea, TextField } from '../components/ui/Field';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
+import { colorName } from '../components/ui/colorNames';
 import { db, useDb, LIMITS, PAPER_COLORS, StoreError, type User } from '../store';
 import { ROUTE_HASH, href, navigate, usePageTitle } from '../router';
 
@@ -58,10 +59,11 @@ const EditProfile: React.FC<{ user: User; open: boolean; onClose: () => void }> 
               <button
                 key={c}
                 type="button"
-                aria-label={`Colour ${c}`}
+                aria-label={colorName(c)}
+                    title={colorName(c)}
                 aria-pressed={c === color}
                 onClick={() => setColor(c)}
-                className={cn('grid size-7 place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60', c === color && 'ring-2 ring-ink ring-offset-2 ring-offset-surface-raised')}
+                className={cn('grid size-7 place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus', c === color && 'ring-2 ring-ink ring-offset-2 ring-offset-surface-raised')}
                 style={{ backgroundColor: c }}
               >
                 {c === color && <Check className="size-3.5 text-paper" strokeWidth={2.5} />}
@@ -169,6 +171,7 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
               <Button
                 variant={stats.isFollowing ? 'secondary' : 'primary'}
                 icon={stats.isFollowing ? Check : UserPlus}
+                aria-pressed={stats.isFollowing}
                 onClick={() => {
                   if (!me) return navigate(href.signin(window.location.hash));
                   try {
@@ -185,7 +188,7 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
         </div>
 
         {user.bio && <p className="mt-5 max-w-xl text-ink-muted">{user.bio}</p>}
-        <div className="mt-6 flex gap-10">
+        <div className="mt-6 flex flex-wrap gap-x-10 gap-y-3">
           <Stat value={stats.designs} label="designs" />
           <Stat value={stats.likes} label="likes received" />
           <Stat value={stats.followers} label="followers" />
@@ -211,7 +214,7 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
           <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {list.map((d, i) => (
               <motion.li key={d.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.04, duration: 0.35 }}>
-                <DesignCard design={d} showAuthor={tab === 'liked'} />
+                <DesignCard design={d} showAuthor={tab === 'liked'} headingLevel={2} />
               </motion.li>
             ))}
           </ul>

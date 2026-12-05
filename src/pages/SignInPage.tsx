@@ -7,6 +7,7 @@ import { TextField } from '../components/ui/Field';
 import { Reveal } from '../components/ui/Motion';
 import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
+import { colorName } from '../components/ui/colorNames';
 import { db, useDb, LIMITS, PAPER_COLORS, StoreError } from '../store';
 import { ROUTE_HASH, hashParam, navigate, usePageTitle } from '../router';
 
@@ -28,6 +29,8 @@ export const SignInPage: React.FC = () => {
 
   const suggested = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, LIMITS.handleLength);
   const handleValue = handleTouched ? handle : suggested;
+  // checked as you type (once there's something to check), by the same rules as saving
+  const handleProblem = useDb((d) => (handleValue.length >= 2 || handleTouched ? d.usernameProblem(handleValue) : null));
 
   const create = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +62,8 @@ export const SignInPage: React.FC = () => {
               maxCount={LIMITS.handleLength}
               onChange={(e) => { setHandleTouched(true); setHandle(e.target.value.toLowerCase()); setError(null); }}
               hint="Lowercase letters, numbers, dots and dashes. It’s in your profile link."
+              error={name.trim() || handleTouched ? handleProblem : null}
+              autoComplete="username"
             />
             <fieldset>
               <legend className="text-sm font-medium text-ink">Your paper colour</legend>
@@ -67,11 +72,12 @@ export const SignInPage: React.FC = () => {
                   <button
                     key={c}
                     type="button"
-                    aria-label={`Colour ${c}`}
+                    aria-label={colorName(c)}
+                    title={colorName(c)}
                     aria-pressed={c === color}
                     onClick={() => setColor(c)}
                     className={cn(
-                      'grid size-8 place-items-center rounded-sm transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 focus-visible:ring-offset-2',
+                      'grid size-8 place-items-center rounded-sm transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
                       c === color ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface-raised' : 'hover:-translate-y-0.5',
                     )}
                     style={{ backgroundColor: c }}
@@ -87,7 +93,7 @@ export const SignInPage: React.FC = () => {
                 <div className="truncate font-medium text-ink">{name || 'Your name'}</div>
                 <div className="truncate text-ink-muted">@{handleValue || 'username'}</div>
               </div>
-              <Button type="submit" variant="primary" disabled={!name.trim()}>
+              <Button type="submit" variant="primary" disabled={!name.trim() || !!handleProblem}>
                 Create profile
               </Button>
             </div>
@@ -107,7 +113,7 @@ export const SignInPage: React.FC = () => {
                     db.signIn(u.id);
                     navigate(next());
                   }}
-                  className="group flex w-full items-center gap-3 rounded-lg border border-line bg-surface-raised p-3 text-left transition-[border-color,box-shadow,translate] duration-150 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-float focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+                  className="group flex w-full items-center gap-3 rounded-lg border border-line bg-surface-raised p-3 text-left transition-[border-color,box-shadow,translate] duration-150 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-float focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <Avatar user={u} size="md" />
                   <span className="min-w-0 flex-1">

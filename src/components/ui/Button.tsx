@@ -9,7 +9,7 @@ type Size = 'sm' | 'md' | 'lg';
 const base =
   'inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap select-none ' +
   'transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 focus-visible:ring-offset-canvas ' +
   'disabled:opacity-50 disabled:cursor-not-allowed';
 
 /*
@@ -89,14 +89,15 @@ export interface IconButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLBut
   /** Pressed state for toggles. */
   active?: boolean;
   tooltipSide?: 'top' | 'bottom';
+  tooltipAlign?: 'center' | 'end';
 }
 
 export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
   (
-    { label, shortcut, icon: Icon, variant = 'ghost', size = 'md', active, tooltipSide = 'bottom', className, type = 'button', ...rest },
+    { label, shortcut, icon: Icon, variant = 'ghost', size = 'md', active, tooltipSide = 'bottom', tooltipAlign, className, type = 'button', ...rest },
     ref,
   ) => (
-    <Tooltip content={label} shortcut={shortcut} side={tooltipSide}>
+    <Tooltip content={label} shortcut={shortcut} side={tooltipSide} align={tooltipAlign}>
       <button
         ref={ref}
         type={type}

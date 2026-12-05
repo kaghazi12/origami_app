@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { CreaseThumbnail } from '../ui/Thumbnails';
 import { cn } from '../ui/cn';
 import { theme } from '../../theme';
+import { usePaperColors } from '../../prefs';
 import type { DesignRecord } from '../../store';
 import { loadDesign, outlineOf, type StateOutline } from './designFiles';
 
@@ -38,15 +39,16 @@ export const StateThumbnail: React.FC<{ outline: StateOutline; front: string; ba
 /** A design's picture for cards: the finished model (steps) or the crease pattern (pattern). */
 export const DesignThumb: React.FC<{ design: DesignRecord; className?: string }> = ({ design, className }) => {
   const loaded = useMemo(() => loadDesign(design), [design]);
+  const designPaper = loaded.kind === 'steps' ? loaded.compiled?.design.paper : undefined;
+  const paper = usePaperColors(designPaper?.front ?? theme.paperBack, designPaper?.back ?? theme.paperFront);
   if (loaded.kind === 'steps') {
     const c = loaded.compiled;
     if (!c) return <div className={cn('bg-sunken', className)} />;
-    const paper = c.design.paper;
     return (
       <StateThumbnail
         outline={outlineOf(c.final)}
-        front={paper.front ?? theme.paperBack}
-        back={paper.back ?? theme.paperFront}
+        front={paper.front}
+        back={paper.back}
         className={className}
         title={`${design.title}, finished`}
       />

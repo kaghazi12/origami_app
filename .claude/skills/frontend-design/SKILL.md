@@ -30,10 +30,10 @@ All colour, type, radius, shadow and motion values live in `src/index.css` in a 
 | Group | Tokens | Use |
 |---|---|---|
 | Washi | `canvas` `surface` `surface-raised` `viewer` `sunken` | page, panels, popovers, behind the model, tracks and inputs |
-| Kon | `ink` `ink-muted` `ink-faint` `line` `line-strong` | text, secondary text, placeholders, hairlines, input borders |
+| Kon | `ink` `ink-muted` `ink-faint` `line` `line-strong` `line-field` | text, secondary text, the quietest text (still 4.5:1), hairlines, button edges, borders of text fields and pickers (3:1) |
 | On ink bands | `paper` `paper-muted` `ink-line` | text and lines on `bg-ink` (hero, footer) |
 | Yamabuki | `accent` `accent-hover` `accent-edge` `accent-soft` `accent-ink` `on-accent` | fills, its pressed edge, selected rows, accent text on paper, text on accent |
-| Focus | `focus` | every focus ring: `focus-visible:ring-2 ring-focus/60` |
+| Focus | `focus` | every focus ring: `focus-visible:ring-2 ring-focus`, full strength (a faded ring fails 3:1) |
 | Origami | `valley` `mountain` `border-crease` | crease lines |
 | Status | `success` `warning` `danger` and their `-soft` | callouts, toasts |
 | Shadows | `shadow-edge` `shadow-edge-accent` `shadow-float` `shadow-dialog` | paper edge under buttons; floating panels; menus and dialogs |
@@ -113,7 +113,7 @@ Build these once in `src/components/ui/` and use them in both modes. Don't resty
 
 ## 6. Motion
 
-Animations use the `motion` library (`motion/react`). `App.tsx` wraps everything in `<MotionConfig reducedMotion="user">`, and `index.css` zeroes CSS transitions under `prefers-reduced-motion`; anything that loops (the hero, the pattern strip, the step preview) checks `usePrefersReducedMotion()` and stays still.
+Animations use the `motion` library (`motion/react`). The motion setting (Help → Display: like my device, less, full; `src/prefs.ts`) drives `<MotionConfig>` in `App.tsx` and `html[data-motion]`, which `index.css` uses to zero CSS transitions. Anything that loops (the hero, the pattern strip, the step preview) checks `usePrefersReducedMotion()` (it reads the setting) and stays still.
 
 Motion should look like paper: things **fold** (rotate on a hinge edge, `--ease-fold`) or **slide** (spring), never bounce or glow.
 
@@ -164,13 +164,43 @@ The current UI has most of these. Remove each one you meet in a file you're work
 
 ---
 
-## 9. Accessibility
+## 9. Accessibility and inclusive design
 
-- Text contrast is at least 4.5:1 (3:1 for large text and icons). `ink-faint` on `canvas` is for placeholders and disabled text only.
-- Every interactive element can be reached with the keyboard and has a visible focus ring. The keyboard shortcuts (space for play/pause, ← and → for steps) are listed in a `?` popover.
-- Icon-only buttons have an `aria-label`. The step list is an `<ol>`, and the current step has `aria-current="step"`.
-- Don't use colour as the only signal. Valley and mountain differ in line style as well as colour; status uses an icon plus text.
+The site is for everyone who folds: colour-blind folders, people who use only a keyboard or a screen reader, people with low vision, people who get motion sick. The target is WCAG 2.2 AA; axe (`axe-core`) finds nothing on any page today, so keep it that way.
+
+**Colour**
+- Text is at least 4.5:1 on every surface, including `viewer` and `sunken` (every text token passes, `ink-faint` too). Icons, control borders and focus rings are at least 3:1 (`line-field` for text fields and pickers, full-strength `ring-focus`). `line` and `line-strong` are decoration only.
+- **Never use colour as the only signal.** Mountain and valley use diagram notation everywhere: valley dashed, mountain dash-dot, from `ui/CreaseLegend.tsx` (`CREASE_STYLE`, `creaseDash`, `CreaseLegend`), and the 3D crease lines in `OrigamiModernCanvas` use the same patterns through a shader. A selected region (the side that moves, the face that stays put) is hatched as well as tinted. Status pairs an icon with its colour (check, cross, warning triangle), and errors say what's wrong in words. A pressed toggle has `aria-pressed` and a visible change besides colour.
+- The crease colours (blue `valley`, vermilion `mountain`) stay distinct under protanopia, deuteranopia and tritanopia, and the patterns cover achromatopsia. Check new colour pairs with a colour-vision simulation (Chrome DevTools → Rendering → Emulate vision deficiencies).
+- Colour swatches have names (`colorName()` in `ui/colorNames.ts`) as their `aria-label` and tooltip, never a hex code.
+- Anything that draws paper colours uses `usePaperColors(front, back)` from `src/prefs.ts`, so the high-contrast paper setting (near-black and white) reaches it.
+
+**Keyboard and screen readers**
+- Everything works without a mouse. Every control can be reached with Tab and has a visible focus ring. The first Tab stop is "Skip to content". After a page change, focus moves to the new page's `<main>` and the page name is announced (`App.tsx`), so every page needs one `<main>` and one `<h1>` (visually hidden if the design has no visible title).
+- Drawing tools are keyboard tools too. The editor canvases (`FoldCanvas`, `CollapseCanvas`) are focusable: arrow keys jump to the nearest point, crease, side or face that way (`editor/keyboard.ts`), Enter picks, Backspace takes back, and each move is spoken through a polite live region. A new canvas interaction needs the same.
+- Say what changed: things that update by themselves (step captions, save status, "Step 3 added", "Undone: …") sit in `aria-live="polite"` regions; errors use `role="alert"`.
+- Icon-only buttons have an `aria-label` and a tooltip, and the label names the thing ("Delete step 3", not "Delete"). Step lists are `<ol>` with `aria-current="step"`. Landmarks with the same role get distinct labels (`aside aria-label="3D preview"`). Card titles use the right heading level (`DesignCard headingLevel`).
+- Shortcuts are listed in the page's `?` popover and in Help → Keyboard. Don't capture keys while focus is in a text field (`isTypingTarget`).
+- Don't hide controls until hover. Where row actions appear on hover, they stay visible on touch screens (`[@media(hover:hover)]:opacity-0`) and on keyboard focus (`focus-within`).
+
+**Size, zoom and motion**
+- The layout works at 320px wide and with Help → Display → Text size → Larger (125%, rem-based, like zoom) without sideways scrolling. Below `md` the top bar puts the page's own controls on a second row. Tooltips at the right edge use `tooltipAlign="end"`.
+- Touch targets are at least 24×24px (controls are 28–32px).
+- Respect the motion setting (see Motion). Nothing flashes.
 - Remove `user-select: none` from `body`. Allow it only on the 3D canvas and on drag handles, so people can copy captions and errors.
+
+## 9b. Usability: Nielsen's ten heuristics, as they apply here
+
+1. **Visibility of system status.** Show progress and outcome: "Folding…" with the progress line, "Saving…/Saved as a draft", like and follow counts that change at once, a toast after every action that isn't visible on the page.
+2. **Match with the real world.** Folders' words and diagram notation: valley, mountain, squash, "the side that moves", "the face that stays put". No engine terms in the main UI.
+3. **User control and freedom.** Every change can be undone. The editor keeps an undo history (Ctrl+Z, Ctrl+Shift+Z, toolbar buttons naming the change); deleting a step or a comment shows a toast with Undo; deleting a design asks first (`ConfirmDialog`). Escape closes dialogs and clears a drawing.
+4. **Consistency and standards.** One crease notation, one focus ring, one button set, one top bar. Platform conventions for keys (Ctrl+Z, Esc, Enter, arrows).
+5. **Error prevention.** Check as people type (username taken, too many characters) and disable the action with the reason shown next to it. Steps that can't be folded are flagged before they're added.
+6. **Recognition rather than recall.** The current tool's next action is written next to the canvas ("Click the side of the line that moves"); tooltips show shortcuts; the step list is always in view.
+7. **Flexibility and efficiency.** Keyboard shortcuts for everything frequent (listed in `?` and Help), Enter to add a step, drag and drop to open files.
+8. **Aesthetic and minimalist design.** One primary action per view, engine numbers in the Developer panel, quiet chrome around the model.
+9. **Help users recover from errors.** Say what went wrong and what to do ("@leo is taken. Try another username.", "Step 7 can't be folded: … Steps before it still play."). Never a raw exception.
+10. **Help and documentation.** Help (top bar, F1) explains the display settings, the diagram symbols and every shortcut. Keep it current when you add a symbol or a shortcut.
 
 ---
 
@@ -196,5 +226,9 @@ Run `npm run dev` and look at the actual screen, at 1440px and 1024px wide. Then
 - [ ] Engine and debug numbers are behind the Developer panel.
 - [ ] Hover, focus-visible, active, disabled, loading, empty and error states exist for what you built.
 - [ ] Both modes still look like the same app.
-- [ ] Keyboard: tab through the screen; focus is always visible, and play/pause and step keys work.
+- [ ] Keyboard: tab through the screen; focus is always visible, and play/pause and step keys work. Anything you can do with the mouse you can do with keys.
+- [ ] Nothing relies on colour alone (check with an emulated colour-vision deficiency), and colour swatches have names.
+- [ ] Contrast: text 4.5:1, icons, control borders and focus rings 3:1. axe finds nothing.
+- [ ] 320px wide and Text size → Larger: no sideways scrolling, nothing cut off.
+- [ ] Destructive actions have Undo or a confirmation; new symbols and shortcuts are in Help.
 - [ ] `npm run build` passes.

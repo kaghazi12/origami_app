@@ -1,8 +1,9 @@
 import React, { useId } from 'react';
+import { CircleAlert } from 'lucide-react';
 import { cn } from './cn';
 
 const control =
-  'w-full rounded-md border border-line-strong bg-surface-raised px-3 text-sm text-ink placeholder:text-ink-faint ' +
+  'w-full rounded-md border border-line-field bg-surface-raised px-3 text-sm text-ink placeholder:text-ink-faint ' +
   'transition-[border-color,box-shadow] duration-150 ease-out hover:border-ink-faint ' +
   'focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/30 disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -19,7 +20,7 @@ interface FieldShellProps {
 /** Label, control, hint and error, wired together for screen readers. */
 const FieldShell: React.FC<FieldShellProps> = ({ label, hint, error, count, className, children }) => {
   const id = useId();
-  const hintId = hint ? `${id}-hint` : undefined;
+  const hintId = hint && !error ? `${id}-hint` : undefined;
   const errId = error ? `${id}-err` : undefined;
   return (
     <div className={cn('space-y-1.5', className)}>
@@ -28,8 +29,9 @@ const FieldShell: React.FC<FieldShellProps> = ({ label, hint, error, count, clas
           {label}
         </label>
         {count && (
-          <span className={cn('text-xs tabular-nums', count[0] > count[1] ? 'text-danger' : 'text-ink-faint')}>
+          <span className={cn('text-xs tabular-nums', count[0] > count[1] ? 'font-medium text-danger' : 'text-ink-faint')}>
             {count[0]}/{count[1]}
+            {count[0] > count[1] && <span className="sr-only"> characters, {count[0] - count[1]} too many</span>}
           </span>
         )}
       </div>
@@ -40,7 +42,8 @@ const FieldShell: React.FC<FieldShellProps> = ({ label, hint, error, count, clas
         </p>
       )}
       {error && (
-        <p id={errId} className="text-xs font-medium text-danger">
+        <p id={errId} className="flex items-start gap-1.5 text-xs font-medium text-danger">
+          <CircleAlert className="mt-px size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
           {error}
         </p>
       )}

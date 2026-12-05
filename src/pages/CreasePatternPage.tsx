@@ -31,6 +31,7 @@ import { Picker, type PickerItem } from '../components/ui/Picker';
 import { MiniSlider, Scrubber } from '../components/ui/Scrubber';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { ShortcutsButton, isTypingTarget } from '../components/ui/ShortcutsButton';
+import { CreaseLegend } from '../components/ui/CreaseLegend';
 import { Switch } from '../components/ui/Switch';
 import { CreaseThumbnail } from '../components/ui/Thumbnails';
 import { useToast } from '../components/ui/Toast';
@@ -947,7 +948,7 @@ export const CreasePatternPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowPattern2D((v) => !v)}
-                className="hidden rounded-sm text-xs font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 lg:block"
+                className="hidden rounded-sm text-xs font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:block"
               >
                 {showPattern2D ? 'Hide beside model' : 'Show beside model'}
               </button>
@@ -961,26 +962,7 @@ export const CreasePatternPage: React.FC = () => {
                 title={`Crease pattern of ${title}`}
               />
             </div>
-            <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label="Legend">
-              <li className="flex items-center gap-1.5">
-                <svg width="16" height="4" aria-hidden="true">
-                  <line x1="0" y1="2" x2="16" y2="2" className="stroke-mountain" strokeWidth="1.5" />
-                </svg>
-                Mountain
-              </li>
-              <li className="flex items-center gap-1.5">
-                <svg width="16" height="4" aria-hidden="true">
-                  <line x1="0" y1="2" x2="16" y2="2" className="stroke-valley" strokeWidth="1.5" strokeDasharray="3 2" />
-                </svg>
-                Valley
-              </li>
-              <li className="flex items-center gap-1.5">
-                <svg width="16" height="4" aria-hidden="true">
-                  <line x1="0" y1="2" x2="16" y2="2" className="stroke-ink" strokeWidth="2" />
-                </svg>
-                Paper edge
-              </li>
-            </ul>
+            <CreaseLegend className="mt-3" />
           </div>
 
           <div className="space-y-4 border-t border-line px-5 py-5">
@@ -1021,7 +1003,7 @@ export const CreasePatternPage: React.FC = () => {
               type="button"
               aria-expanded={devOpen}
               onClick={() => setDevOpen((o) => !o)}
-              className="flex w-full items-center justify-between px-5 py-3.5 text-sm font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus/60"
+              className="flex w-full items-center justify-between px-5 py-3.5 text-sm font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
             >
               Developer
               <ChevronDown className={cn('size-4 transition-transform duration-150', devOpen && 'rotate-180')} strokeWidth={1.75} />

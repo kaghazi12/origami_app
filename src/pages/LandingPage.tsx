@@ -228,7 +228,7 @@ const PatternStrip: React.FC = () => {
             'group/tile flex w-56 items-center gap-3 rounded-lg border border-line bg-surface-raised p-3',
             'transition-[border-color,transform,box-shadow] duration-200 ease-out',
             'hover:-translate-y-1 hover:border-line-strong hover:shadow-float',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
           )}
         >
           <CreaseThumbnail fold={t.fold} className="size-16 shrink-0 rounded-sm" weight={0.75} />
@@ -376,7 +376,7 @@ const ModeCard: React.FC<{
       <div className="mt-6 flex-1">{children}</div>
       <a
         href={href}
-        className="mt-6 inline-flex items-center gap-1.5 self-start rounded-sm text-sm font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 after:absolute after:inset-0"
+        className="mt-6 inline-flex items-center gap-1.5 self-start rounded-sm text-sm font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus after:absolute after:inset-0"
       >
         <span className="crease-link">{cta}</span>
         <ArrowRight className="size-4 transition-transform duration-200 ease-out group-hover:translate-x-1" strokeWidth={2} />
@@ -409,7 +409,7 @@ export const LandingPage: React.FC = () => {
                 <span aria-hidden="true" className="size-2 rotate-45 bg-accent" />
                 Origami in the browser
               </motion.p>
-              <h1 className="mt-5 text-balance font-display text-5xl font-semibold leading-[1.02] tracking-tight lg:text-6xl xl:text-7xl">
+              <h1 className="mt-5 text-balance font-display text-4xl font-semibold min-[360px]:text-5xl leading-[1.02] tracking-tight lg:text-6xl xl:text-7xl">
                 <FoldInText text="Watch the paper fold, one crease at a time." accent="fold" delay={0.1} />
               </h1>
               <motion.p

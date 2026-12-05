@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { LogOut, Plus, UserRound } from 'lucide-react';
+import { LogIn, LogOut, Plus, UserRound } from 'lucide-react';
 import { db, useDb } from '../../store';
 import { ROUTE_HASH, href, navigate } from '../../router';
 import { buttonClasses } from '../ui/Button';
@@ -30,7 +30,9 @@ export const UserMenu: React.FC = () => {
   if (!me) {
     return (
       <a href={href.signin(window.location.hash)} className={buttonClasses('ghost', 'md', 'px-2 text-ink sm:px-3')}>
-        Sign in
+        {/* on the narrowest phones the top bar has room for the icon only */}
+        <LogIn className="size-4 min-[400px]:hidden" strokeWidth={1.75} aria-hidden="true" />
+        <span className="max-[399px]:sr-only">Sign in</span>
       </a>
     );
   }
@@ -44,7 +46,7 @@ export const UserMenu: React.FC = () => {
         aria-expanded={open}
         aria-label={`Account: ${me.name}`}
         onClick={() => setOpen((o) => !o)}
-        className="flex size-8 items-center justify-center rounded-md transition-colors hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+        className="flex size-8 items-center justify-center rounded-md transition-colors hover:bg-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <Avatar user={me} size="sm" />
       </button>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ToastProvider } from './components/ui/Toast';
 import { CreasePatternPage } from './pages/CreasePatternPage';
@@ -10,6 +10,8 @@ import { LearnPage } from './pages/LearnPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SignInPage } from './pages/SignInPage';
 import { useRoute, type RouteInfo } from './router';
+import { usePrefs } from './prefs';
+import { focusMain } from './focus';
 
 /**
  * The pages:
@@ -35,15 +37,36 @@ function page(route: RouteInfo): React.ReactNode {
 
 export const App: React.FC = () => {
   const route = useRoute();
+  const prefs = usePrefs();
+  const key = `${route.name}/${route.id ?? ''}?${route.search ?? ''}`;
+  const pageRef = useRef<HTMLDivElement>(null);
+  const firstKey = useRef(key);
+  const [announcement, setAnnouncement] = useState('');
+
+  // On every page change after the first: focus the new page and say which page it is (a hash
+  // change doesn't tell a screen reader anything by itself).
+  useEffect(() => {
+    if (key === firstKey.current) return;
+    firstKey.current = '';
+    window.scrollTo(0, 0);
+    const t = window.setTimeout(() => {
+      if (pageRef.current) focusMain(pageRef.current);
+      setAnnouncement(document.title.replace(/ · Origami$/, ''));
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [key]);
+
   return (
-    // reducedMotion="user": with the OS setting on, motion keeps opacity fades and drops movement
-    <MotionConfig reducedMotion="user">
+    // reducedMotion: "user" follows the system (opacity fades stay, movement goes); the Display
+    // setting can force it either way
+    <MotionConfig reducedMotion={prefs.motion === 'reduce' ? 'always' : prefs.motion === 'full' ? 'never' : 'user'}>
       <ToastProvider>
         {/* popLayout: the old page is lifted out while the new one comes in, so the top bar's
             current-page tab can slide from one to the other */}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
-            key={`${route.name}/${route.id ?? ''}?${route.search ?? ''}`}
+            key={key}
+            ref={pageRef}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.2, 0.8, 0.2, 1] } }}
             exit={{ opacity: 0, transition: { duration: 0.16 } }}
@@ -52,6 +75,9 @@ export const App: React.FC = () => {
             {page(route)}
           </motion.div>
         </AnimatePresence>
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </div>
       </ToastProvider>
     </MotionConfig>
   );

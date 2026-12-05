@@ -16,9 +16,11 @@
   /* Kon (indigo ink): text, lines, and the dark bands. */
   --color-ink: #121a30;
   --color-ink-muted: #4a5267;
-  --color-ink-faint: #81889a;
+  --color-ink-faint: #5f6679;
   --color-line: #d4d8cd;
   --color-line-strong: #b5bbae;
+  /* Borders that identify a control (text fields, pickers): at least 3:1 on every surface. */
+  --color-line-field: #80867a;
   /* Text and lines on ink-coloured bands */
   --color-paper: #f6f7f2;
   --color-paper-muted: #aab1c4;
@@ -41,7 +43,7 @@
   --color-border-crease: #121a30;
 
   /* Status */
-  --color-success: #2f7a52;
+  --color-success: #2a704b;
   --color-success-soft: #dcefe3;
   --color-warning: #8f6300;
   --color-warning-soft: #f8edcf;
@@ -101,6 +103,11 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* main gets focus after a page change (App.tsx) and from "Skip to content"; no ring for that */
+  main:focus {
+    outline: none;
+  }
+
   ::selection {
     background-color: var(--color-accent);
     color: var(--color-ink);
@@ -114,13 +121,16 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0ms !important;
-    animation-duration: 0ms !important;
-  }
+/*
+ * Less motion: the operating system's setting, or the site's own (Help → Display). prefs.ts sets
+ * data-motion on <html> from both, so this one rule covers them.
+ */
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+  scroll-behavior: auto !important;
 }
 
 /*
@@ -179,11 +189,11 @@
 }
 
 .range-input:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px rgb(47 86 200 / 0.3);
+  box-shadow: 0 0 0 2px var(--color-surface-raised), 0 0 0 4px var(--color-focus);
 }
 
 .range-input:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px rgb(47 86 200 / 0.3);
+  box-shadow: 0 0 0 2px var(--color-surface-raised), 0 0 0 4px var(--color-focus);
 }
 
 .range-input:disabled {

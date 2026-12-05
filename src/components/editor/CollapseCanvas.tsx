@@ -1,7 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import type { CreaseFold, PaperState, Vec2 } from '../../engine/design';
 import { theme } from '../../theme';
 import { snap } from './actions';
+import { centroid, describePlace, dirOf, keyPoints, nearest, nearestInDir } from './keyboard';
+import { CREASE_STYLE, creaseDash } from '../ui/CreaseLegend';
 
 export interface NewSegment {
   from: Vec2;
@@ -17,17 +19,23 @@ export function nextFold(f: CreaseFold | undefined): CreaseFold | undefined {
   return order[(order.indexOf(f) + 1) % order.length];
 }
 
+/** Diagram notation (ui/CreaseLegend), plus "either" (the engine picks) as a fine dotted line. */
 const FOLD_STYLE: Record<CreaseFold, { color: string; dash: (s: number) => string | undefined }> = {
-  valley: { color: theme.valley, dash: (s) => `${s * 0.025} ${s * 0.016}` },
-  mountain: { color: theme.mountain, dash: (s) => `${s * 0.025} ${s * 0.01} ${s * 0.004} ${s * 0.01}` },
-  flat: { color: theme.inkFaint, dash: () => undefined },
+  valley: { color: CREASE_STYLE.valley.color, dash: (s) => creaseDash('valley', s * 0.008) },
+  mountain: { color: CREASE_STYLE.mountain.color, dash: (s) => creaseDash('mountain', s * 0.008) },
+  flat: { color: CREASE_STYLE.flat.color, dash: () => undefined },
   auto: { color: theme.ink, dash: (s) => `${s * 0.006} ${s * 0.01}` },
 };
+
+const FOLD_WORDS: Record<CreaseFold, string> = { valley: 'valley', mountain: 'mountain', flat: 'flat', auto: 'either way (the editor picks)' };
 
 /**
  * The unfolded sheet with every crease made so far, for collapses (squash, petal, sink...): click a
  * crease to say how it should end up, draw new creases between corners and edges, and pick the face
  * that stays put. Coordinates are the paper's, in the model's units.
+ *
+ * Without a mouse: focus it, arrow keys move to the nearest crease (or point, or face) that way, and
+ * Enter changes or picks it; every move is read out.
  */
 export const CollapseCanvas: React.FC<{
   state: PaperState;
@@ -41,6 +49,11 @@ export const CollapseCanvas: React.FC<{
   onFixed: (p: Vec2) => void;
 }> = ({ state, targets, newSegments, fixed, mode, onToggleCrease, onToggleNew, onAddSegment, onFixed }) => {
   const g = useRef<SVGGElement>(null);
+  const helpId = useId();
+  const [focused, setFocused] = useState(false);
+  const [said, setSaid] = useState('');
+  /** Keyboard: the new crease under the cursor (creases you drew), like hoverCrease for old ones. */
+  const [hoverNew, setHoverNew] = useState<number | null>(null);
   const [hoverCrease, setHoverCrease] = useState<number | null>(null);
   const [hoverPoint, setHoverPoint] = useState<Vec2 | null>(null);
   const [first, setFirst] = useState<Vec2 | null>(null);
@@ -107,19 +120,129 @@ export const CollapseCanvas: React.FC<{
   };
 
   const fixedFace = fixed ? faces.findIndex((f) => inside(f.poly as Vec2[], fixed)) : -1;
+  const box = { x0, y0, x1, y1 };
+
+  // keyboard targets for each mode
+  const creaseItems = useMemo(
+    () => [
+      ...state.topo.creases.map((c, k) => ({ kind: 'old' as const, k, mid: [(c.p0[0] + c.p1[0]) / 2, (c.p0[1] + c.p1[1]) / 2] as Vec2 })),
+      ...newSegments.map((sg, k) => ({ kind: 'new' as const, k, mid: [(sg.from[0] + sg.to[0]) / 2, (sg.from[1] + sg.to[1]) / 2] as Vec2 })),
+    ],
+    [state.topo.creases, newSegments],
+  );
+  const drawPoints = useMemo(() => keyPoints(polys), [polys]);
+  const faceCentres = useMemo(() => polys.map((p) => centroid(p)), [polys]);
+
+  const nowOf = (k: number): CreaseFold => {
+    const a = state.angles[k];
+    return Math.abs(a) < 1e-6 ? 'flat' : a > 0 ? 'valley' : 'mountain';
+  };
+  const describeCrease = (item: (typeof creaseItems)[number], after?: boolean): string => {
+    const where = describePlace(item.mid, box);
+    if (item.kind === 'new') {
+      const f = newSegments[item.k]?.fold;
+      return `New crease, ${where}: ${f ? FOLD_WORDS[f] : 'removed'}.`;
+    }
+    const target = targets[item.k];
+    const set = after ? nextFold(target) : target;
+    return `Crease, ${where}, now ${FOLD_WORDS[nowOf(item.k)]}${set ? `, set to ${FOLD_WORDS[set]}` : ', unchanged'}.`;
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const dir = dirOf(e.key);
+    const pick = e.key === 'Enter' || e.key === ' ';
+    if (!dir && !pick && e.key !== 'Backspace') return;
+    const consume = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (mode === 'pick') {
+      const cur = hoverNew !== null ? creaseItems.find((it) => it.kind === 'new' && it.k === hoverNew) : hoverCrease !== null ? creaseItems.find((it) => it.kind === 'old' && it.k === hoverCrease) : undefined;
+      if (dir) {
+        consume();
+        const mids = creaseItems.map((it) => it.mid);
+        const i = cur ? nearestInDir(mids, cur.mid, dir) : nearest(mids, [x0, y1]);
+        if (i < 0) return setSaid('No crease further that way.');
+        const it = creaseItems[i];
+        setHoverCrease(it.kind === 'old' ? it.k : null);
+        setHoverNew(it.kind === 'new' ? it.k : null);
+        setSaid(`${describeCrease(it)} Enter changes it.`);
+      } else if (pick && cur) {
+        consume();
+        if (cur.kind === 'new') {
+          const n = nextFold(newSegments[cur.k].fold);
+          onToggleNew(cur.k);
+          if (!n) setHoverNew(null);
+          setSaid(n ? `New crease set to ${FOLD_WORDS[n]}.` : 'New crease removed.');
+        } else {
+          setSaid(describeCrease(cur, true));
+          onToggleCrease(cur.k);
+        }
+      }
+    } else if (mode === 'draw') {
+      if (e.key === 'Backspace' && first) {
+        consume();
+        setFirst(null);
+        return setSaid('First point taken back.');
+      }
+      if (dir) {
+        consume();
+        const pts = drawPoints.map((t) => t.point);
+        const i = hoverPoint ? nearestInDir(pts, hoverPoint, dir) : nearest(pts, [x0, y1]);
+        if (i < 0) return setSaid('Nothing further that way.');
+        setHoverPoint(drawPoints[i].point);
+        const t = drawPoints[i];
+        setSaid(`${t.kind === 'corner' ? 'Corner' : 'Middle of a crease or edge'}, ${describePlace(t.point, box)}. Enter picks it.`);
+      } else if (pick && hoverPoint) {
+        consume();
+        if (!first) {
+          setFirst(hoverPoint);
+          setSaid('First end picked. Now the other end.');
+        } else if (Math.hypot(hoverPoint[0] - first[0], hoverPoint[1] - first[1]) > size * 1e-3) {
+          onAddSegment(first, hoverPoint);
+          setFirst(null);
+          setSaid('Crease drawn, as a valley. Switch to Set creases to change it.');
+        }
+      }
+    } else {
+      if (dir) {
+        consume();
+        const i = hoverPoint ? nearestInDir(faceCentres, hoverPoint, dir) : nearest(faceCentres, [x0, y1]);
+        if (i < 0) return setSaid('No face further that way.');
+        setHoverPoint(faceCentres[i]);
+        setSaid(`Face, ${describePlace(faceCentres[i], box)}${i === fixedFace ? ', stays put' : ''}. Enter makes it the face that stays put.`);
+      } else if (pick && hoverPoint) {
+        consume();
+        onFixed(hoverPoint);
+        setSaid('This face stays put.');
+      }
+    }
+  };
 
   return (
+    <div className="relative size-full">
     <svg
       viewBox={`${x0 - pad} ${-y1 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}`}
-      className="size-full touch-none select-none"
+      className="size-full touch-none select-none rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       style={{ cursor: mode === 'pick' ? (hoverCrease !== null ? 'pointer' : 'default') : 'crosshair' }}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onPointerLeave={() => { setHoverCrease(null); setHoverPoint(null); }}
-      role="img"
-      aria-label="The unfolded sheet with its creases. Click a crease to change how it folds."
+      onPointerLeave={() => { if (!focused) { setHoverCrease(null); setHoverPoint(null); } }}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onFocus={() => setFocused(true)}
+      onBlur={() => { setFocused(false); setHoverCrease(null); setHoverNew(null); setHoverPoint(null); }}
+      role="application"
+      aria-roledescription="crease pattern"
+      aria-label="The unfolded sheet with its creases"
+      aria-describedby={helpId}
     >
       <g ref={g} transform="scale(1,-1)">
+        <defs>
+          <pattern id={`${helpId}-hatch`} patternUnits="userSpaceOnUse" width={size * 0.04} height={size * 0.04} patternTransform="rotate(45)">
+            <line x1={0} y1={0} x2={0} y2={size * 0.04} stroke={theme.ink} strokeOpacity={0.45} strokeWidth={stroke * 1.2} />
+          </pattern>
+        </defs>
         {faces.map((f, i) => (
           <path
             key={f.id}
@@ -129,6 +252,10 @@ export const CollapseCanvas: React.FC<{
             stroke="none"
           />
         ))}
+        {/* the face that stays put: hatched as well as tinted, so it shows without colour */}
+        {fixedFace >= 0 && (
+          <path d={'M' + faces[fixedFace].poly.map(([x, y]) => `${x} ${y}`).join('L') + 'Z'} fill={`url(#${helpId}-hatch)`} stroke="none" />
+        )}
         {/* creases: their state now, thin; a chosen target, thick with a marigold halo */}
         {state.topo.creases.map((c, k) => {
           const target = targets[k];
@@ -156,7 +283,7 @@ export const CollapseCanvas: React.FC<{
         })}
         {newSegments.map((s, i) => (
           <g key={`n${i}`}>
-            <line x1={s.from[0]} y1={s.from[1]} x2={s.to[0]} y2={s.to[1]} stroke={theme.accent} strokeOpacity={0.55} strokeWidth={stroke * 5} strokeLinecap="round" />
+            <line x1={s.from[0]} y1={s.from[1]} x2={s.to[0]} y2={s.to[1]} stroke={theme.accent} strokeOpacity={hoverNew === i ? 0.85 : 0.55} strokeWidth={stroke * (hoverNew === i ? 7 : 5)} strokeLinecap="round" />
             <line x1={s.from[0]} y1={s.from[1]} x2={s.to[0]} y2={s.to[1]} stroke={FOLD_STYLE[s.fold].color} strokeWidth={stroke * 2} strokeDasharray={FOLD_STYLE[s.fold].dash(size)} />
           </g>
         ))}
@@ -167,8 +294,18 @@ export const CollapseCanvas: React.FC<{
         )}
         {mode === 'draw' && first && <circle cx={first[0]} cy={first[1]} r={size * 0.014} fill={theme.paper} stroke={theme.ink} strokeWidth={stroke * 1.5} />}
         {mode === 'draw' && hoverPoint && <circle cx={hoverPoint[0]} cy={hoverPoint[1]} r={size * 0.016} fill={theme.accent} stroke={theme.ink} strokeWidth={stroke * 1.5} />}
+        {mode === 'fixed' && focused && hoverPoint && (
+          <circle cx={hoverPoint[0]} cy={hoverPoint[1]} r={size * 0.02} fill="none" stroke={theme.ink} strokeWidth={stroke * 2} />
+        )}
       </g>
     </svg>
+    <p id={helpId} className="sr-only">
+      Use the arrow keys to move between creases, points or faces, and Enter to change or pick one. Clicking works too.
+    </p>
+    <div className="sr-only" role="status" aria-live="polite">
+      {focused ? said : ''}
+    </div>
+    </div>
   );
 };
 

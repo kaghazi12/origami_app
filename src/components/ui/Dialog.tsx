@@ -84,7 +84,7 @@ export const Dialog: React.FC<DialogProps> = ({ open, onClose, title, descriptio
               data-close
               aria-label="Close"
               onClick={onClose}
-              className="absolute right-3 top-3 rounded-sm p-1 text-ink-faint transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+              className="absolute right-3 top-3 rounded-sm p-1 text-ink-faint transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <X className="size-4" strokeWidth={1.75} />
             </button>

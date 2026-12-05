@@ -16,10 +16,13 @@ import {
   PenLine,
   Pin,
   Plus,
+  Redo2,
   RotateCcw,
   RotateCw,
   Trash2,
+  TriangleAlert,
   Undo2,
+  UnfoldVertical,
   Upload,
   X,
 } from 'lucide-react';
@@ -37,7 +40,9 @@ import { SegmentedControl } from '../ui/SegmentedControl';
 import { Tooltip } from '../ui/Tooltip';
 import { useToast } from '../ui/Toast';
 import { cn } from '../ui/cn';
+import { colorName } from '../ui/colorNames';
 import { theme } from '../../theme';
+import { usePaperColors } from '../../prefs';
 import { actionIcon, actionLabel, compileCached, defaultCaption, withSteps, type Tool } from './actions';
 import { CollapseCanvas, nextFold, type CollapseMode, type NewSegment } from './CollapseCanvas';
 import { FoldCanvas } from './FoldCanvas';
@@ -59,9 +64,65 @@ interface Cursor {
 
 const sameDoc = (a: OrigamiDesign, b: OrigamiDesign) => JSON.stringify(a) === JSON.stringify(b);
 
+/** One change in the undo history: the design before it, and what it was. */
+interface HistoryEntry {
+  id: number;
+  doc: OrigamiDesign;
+  label: string;
+}
+
 export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign }> = ({ record, initial }) => {
   const toast = useToast();
-  const [doc, setDoc] = useState<OrigamiDesign>(initial);
+  const [doc, setDocState] = useState<OrigamiDesign>(initial);
+
+  // ---------------------------------------------------------------- undo history
+  // Every change to the design goes through change(), which records it. Typing in one field is one
+  // change (edits to the same field within 1.5 s merge).
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const history = useRef<{ past: HistoryEntry[]; future: HistoryEntry[]; nextId: number }>({ past: [], future: [], nextId: 1 });
+  const lastGroup = useRef<{ key: string; at: number } | null>(null);
+  const [, setHistoryVersion] = useState(0);
+  const change = (next: OrigamiDesign | ((d: OrigamiDesign) => OrigamiDesign), label: string, group?: string): number | null => {
+    const prev = docRef.current;
+    const n = typeof next === 'function' ? next(prev) : next;
+    if (sameDoc(n, prev)) return null;
+    const h = history.current;
+    const now = Date.now();
+    const merge = !!group && lastGroup.current?.key === group && now - lastGroup.current.at < 1500 && h.past.length > 0;
+    lastGroup.current = group ? { key: group, at: now } : null;
+    let id = h.past[h.past.length - 1]?.id ?? 0;
+    if (!merge) {
+      id = h.nextId++;
+      h.past = [...h.past.slice(-99), { id, doc: prev, label }];
+    }
+    h.future = [];
+    docRef.current = n;
+    setDocState(n);
+    setHistoryVersion((v) => v + 1);
+    return id;
+  };
+  const travel = (from: 'past' | 'future') => {
+    const h = history.current;
+    const e = from === 'past' ? h.past.pop() : h.future.shift();
+    if (!e) return;
+    const back: HistoryEntry = { id: e.id, doc: docRef.current, label: e.label };
+    if (from === 'past') h.future.unshift(back);
+    else h.past.push(back);
+    lastGroup.current = null;
+    docRef.current = e.doc;
+    setDocState(e.doc);
+    setHistoryVersion((v) => v + 1);
+    setCursor({ index: e.doc.steps.length, replace: false });
+    resetDraftRef.current();
+    setAnnounce(`${from === 'past' ? 'Undone' : 'Redone'}: ${e.label}`);
+  };
+  const undo = () => travel('past');
+  const redo = () => travel('future');
+  const undoLabel = history.current.past[history.current.past.length - 1]?.label;
+  const redoLabel = history.current.future[0]?.label;
+  const [announce, setAnnounce] = useState('');
+  const resetDraftRef = useRef<() => void>(() => {});
   const [panel, setPanel] = useState<'steps' | 'details'>('steps');
   const [cursor, setCursor] = useState<Cursor>({ index: initial.steps.length, replace: false });
   const [showPreview, setShowPreview] = useState(true);
@@ -89,8 +150,10 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
   const scale = before.scale;
   const beforeState = before.final;
   const outline = useMemo(() => outlineOf(beforeState), [beforeState]);
+  // the design's own colours (for the colour pickers) and the ones shown (high-contrast setting)
   const front = doc.paper.front ?? theme.paperBack;
   const back = doc.paper.back ?? theme.paperFront;
+  const shown = usePaperColors(front, back);
 
   const layerSel: LayerSelector = layers === 'count' ? layerCount : layers;
   const toDesign = (p: Vec2): Vec2 => [round(p[0] / scale), round(p[1] / scale)];
@@ -175,6 +238,7 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
     setCaption('');
     setHint('');
   }, []);
+  resetDraftRef.current = resetDraft;
 
   const moveCursor = (c: Cursor) => {
     setCursor(c);
@@ -217,14 +281,26 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
       return;
     }
     if (steps.length > 400) return;
-    setDoc({ ...doc, steps });
+    change({ ...doc, steps }, `${cursor.replace ? 'change' : 'add'} step ${cursor.index + 1}`);
+    setAnnounce(`Step ${cursor.index + 1} ${cursor.replace ? 'changed' : 'added'}: ${steps[cursor.index].caption}`);
     moveCursor({ index: cursor.index + 1, replace: false });
   };
 
   const removeStep = (i: number) => {
     const steps = doc.steps.filter((_, j) => j !== i);
-    setDoc({ ...doc, steps });
+    const id = change({ ...doc, steps }, `delete step ${i + 1}`);
     moveCursor({ index: Math.min(i, steps.length), replace: false });
+    toast.show({
+      title: `Step ${i + 1} deleted`,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          // only if nothing else has changed since
+          if (history.current.past[history.current.past.length - 1]?.id === id) travel('past');
+          else toast.show({ tone: 'error', title: 'Other changes came after it', detail: 'Use Undo (Ctrl+Z) to step back through them.' });
+        },
+      },
+    });
   };
 
   const moveStep = (i: number, d: -1 | 1) => {
@@ -232,17 +308,27 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
     if (j < 0 || j >= doc.steps.length) return;
     const steps = doc.steps.slice();
     [steps[i], steps[j]] = [steps[j], steps[i]];
-    setDoc({ ...doc, steps });
+    change({ ...doc, steps }, `move step ${i + 1} ${d < 0 ? 'up' : 'down'}`);
+    setAnnounce(`Step ${i + 1} is now step ${j + 1}.`);
     moveCursor({ index: doc.steps.length, replace: false });
   };
 
-  // Enter adds the step, Escape clears the drawing
+  // Enter adds the step, Escape clears the drawing, Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) undo and redo.
+  // Text fields keep their own undo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.key === 'Escape') resetDraft();
-      else if (e.key === 'Enter' && draftAction && !draftError) commit();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (mod && (e.key === 'y' || e.key === 'Y')) {
+        e.preventDefault();
+        redo();
+      } else if (e.key === 'Escape') resetDraft();
+      else if (e.key === 'Enter' && draftAction && !draftError && t?.tagName !== 'BUTTON') commit();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -271,8 +357,10 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
-  const setMeta = (patch: Partial<OrigamiDesign['meta']>) => setDoc((d) => ({ ...d, meta: { ...d.meta, ...patch } }));
-  const setPaper = (patch: Partial<OrigamiDesign['paper']>) => setDoc((d) => ({ ...d, paper: { ...d.paper, ...patch } }));
+  const setMeta = (patch: Partial<OrigamiDesign['meta']>) =>
+    change((d) => ({ ...d, meta: { ...d.meta, ...patch } }), `edit the ${Object.keys(patch).join(' and ')}`, `meta:${Object.keys(patch).join()}`);
+  const setPaper = (patch: Partial<OrigamiDesign['paper']>) =>
+    change((d) => ({ ...d, paper: { ...d.paper, ...patch } }), 'change the paper', `paper:${Object.keys(patch).join()}`);
 
   const stage =
     tool === 'collapse'
@@ -296,7 +384,7 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
   return (
     <div className="flex min-h-0 flex-1">
       {/* ---------------- sidebar: steps and details */}
-      <aside className="hidden w-80 shrink-0 flex-col border-r border-line bg-surface md:flex">
+      <aside aria-label="Steps and details" className="hidden w-80 shrink-0 flex-col border-r border-line bg-surface md:flex">
         <div className="border-b border-line px-5 pb-4 pt-5">
           <input
             aria-label="Title"
@@ -304,7 +392,7 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
             maxLength={LIMITS.titleLength}
             onChange={(e) => setMeta({ title: e.target.value })}
             placeholder="Untitled design"
-            className="-mx-1.5 h-10 w-[calc(100%+0.75rem)] rounded-md bg-transparent px-1.5 font-display text-2xl font-semibold tracking-tight text-ink placeholder:text-ink-faint transition-colors hover:bg-sunken focus:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-focus/40"
+            className="-mx-1.5 h-10 w-[calc(100%+0.75rem)] rounded-md bg-transparent px-1.5 font-display text-2xl font-semibold tracking-tight text-ink placeholder:text-ink-faint transition-colors hover:bg-sunken focus:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-focus"
           />
           <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted" aria-live="polite">
             {save === 'saving' ? 'Saving…' : save === 'error' ? 'Not saved' : (
@@ -362,13 +450,20 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
                       </motion.span>
                     )}
                     <span className="relative w-5 shrink-0 pt-0.5 text-right text-xs tabular-nums text-ink-faint">{i + 1}</span>
-                    <Icon className="relative mt-0.5 size-4 shrink-0 text-ink-muted" strokeWidth={1.75} />
-                    <span className="relative leading-5">{s.caption}</span>
+                    {broken ? (
+                      <TriangleAlert className="relative mt-0.5 size-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Icon className="relative mt-0.5 size-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                    <span className="relative leading-5">
+                      {s.caption}
+                      {broken && <span className="sr-only"> (can’t be folded)</span>}
+                    </span>
                   </button>
-                  <div className="absolute right-1 top-1 flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                    <IconButton size="sm" label="Move up" icon={ArrowUp} onClick={() => moveStep(i, -1)} disabled={i === 0} />
-                    <IconButton size="sm" label="Move down" icon={ArrowDown} onClick={() => moveStep(i, 1)} disabled={i === doc.steps.length - 1} />
-                    <IconButton size="sm" label="Delete step" icon={Trash2} onClick={() => removeStep(i)} />
+                  <div className={cn('absolute right-1 top-1 flex transition-opacity [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100', !current && '[@media(hover:hover)]:opacity-0')}>
+                    <IconButton size="sm" label={`Move step ${i + 1} up`} icon={ArrowUp} onClick={() => moveStep(i, -1)} disabled={i === 0} />
+                    <IconButton size="sm" label={`Move step ${i + 1} down`} icon={ArrowDown} onClick={() => moveStep(i, 1)} disabled={i === doc.steps.length - 1} />
+                    <IconButton size="sm" label={`Delete step ${i + 1}`} icon={Trash2} onClick={() => removeStep(i)} />
                   </div>
                   {full.error && full.error.step === i && <p className="px-3 pb-2 pl-11 text-xs text-danger">{full.error.message}</p>}
                 </li>
@@ -444,6 +539,10 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
 
       {/* ---------------- canvas */}
       <main className="relative flex min-w-0 flex-1 flex-col bg-viewer">
+        <h1 className="sr-only">Editing {doc.meta.title || 'an untitled design'}</h1>
+        <div className="sr-only" role="status" aria-live="polite">
+          {announce}
+        </div>
         {/* tools */}
         <div className="absolute inset-x-4 top-4 z-10 flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5 shadow-float" role="toolbar" aria-label="Fold tools">
@@ -456,7 +555,11 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
             <IconButton label="Turn over (top to bottom)" icon={FlipVertical2} onClick={() => commit({ type: 'turnOver', axis: 'horizontal' })} />
             <IconButton label="Rotate 45° left" icon={RotateCcw} onClick={() => commit({ type: 'rotate', degrees: 45 })} />
             <IconButton label="Rotate 45° right" icon={RotateCw} onClick={() => commit({ type: 'rotate', degrees: -45 })} />
-            <IconButton label="Unfold the last fold" icon={Undo2} onClick={() => commit({ type: 'unfold' })} disabled={cursor.index === 0} />
+            <IconButton label="Unfold the last fold" icon={UnfoldVertical} onClick={() => commit({ type: 'unfold' })} disabled={cursor.index === 0} />
+          </div>
+          <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5 shadow-float" role="toolbar" aria-label="History">
+            <IconButton label={undoLabel ? `Undo: ${undoLabel}` : 'Nothing to undo'} shortcut="Ctrl+Z" icon={Undo2} onClick={undo} disabled={!undoLabel} />
+            <IconButton label={redoLabel ? `Redo: ${redoLabel}` : 'Nothing to redo'} shortcut="Ctrl+Shift+Z" icon={Redo2} onClick={redo} disabled={!redoLabel} />
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span className="rounded-md bg-surface-raised px-2.5 py-1.5 text-xs font-medium tabular-nums text-ink-muted shadow-float">
@@ -507,14 +610,15 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
           ) : (
             <FoldCanvas
               outline={outline}
-              front={front}
-              back={back}
+              front={shown.front}
+              back={shown.back}
               points={points}
               moving={moving}
               direction={tool === 'reverseFold' ? 'mountain' : direction}
               interactive
               onPoint={(p) => setPoints((ps) => (ps.length >= 2 ? [p] : [...ps, p]))}
               onMoving={setMoving}
+              onBack={() => (moving ? setMoving(null) : setPoints((ps) => ps.slice(0, -1)))}
             />
           )}
         </div>
@@ -528,8 +632,8 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
         {/* options and the step's words */}
         <div className="absolute inset-x-4 bottom-4 z-10 rounded-lg border border-line bg-surface-raised p-4 shadow-dialog">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <p className="flex min-w-0 flex-1 basis-64 items-center gap-2 text-sm text-ink-muted">
-              <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold', stage === 'ready' ? 'bg-success text-paper' : 'bg-accent text-on-accent')}>
+            <p className="flex min-w-0 flex-1 basis-64 items-center gap-2 text-sm text-ink-muted" aria-live="polite">
+              <span aria-hidden="true" className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold', stage === 'ready' ? 'bg-success text-paper' : 'bg-accent text-on-accent')}>
                 {stage === 'ready' ? <Check className="size-3" strokeWidth={3} /> : stage === 'first' ? 1 : stage === 'second' ? 2 : 3}
               </span>
               {instruction[stage]}
@@ -632,6 +736,7 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
             animate={{ width: 352, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }}
+            aria-label="3D preview"
             className="hidden shrink-0 overflow-hidden border-l border-line bg-surface lg:block"
           >
             <div className="flex h-full w-[22rem] flex-col p-4">
@@ -674,7 +779,7 @@ const ToolButton: React.FC<{ active: boolean; icon: React.ComponentType<{ classN
       onClick={onClick}
       className={cn(
         'relative inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-150',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
         active ? 'bg-ink text-paper' : 'text-ink-muted hover:bg-sunken hover:text-ink',
       )}
     >
@@ -692,18 +797,19 @@ const ColorRow: React.FC<{ label: string; value: string; onChange: (c: string) =
         <button
           key={c}
           type="button"
-          aria-label={`Colour ${c}`}
+          aria-label={colorName(c)}
+          title={colorName(c)}
           aria-pressed={c.toLowerCase() === value.toLowerCase()}
           onClick={() => onChange(c)}
           className={cn(
-            'size-6 rounded-sm border border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60',
+            'size-6 rounded-sm border border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
             c.toLowerCase() === value.toLowerCase() && 'ring-2 ring-ink ring-offset-2 ring-offset-surface',
           )}
           style={{ backgroundColor: c }}
         />
       ))}
-      <label className="relative size-6 cursor-pointer overflow-hidden rounded-sm border border-dashed border-ink-faint" title="Another colour">
-        <span className="sr-only">Another colour</span>
+      <label className="relative size-6 cursor-pointer overflow-hidden rounded-sm border border-dashed border-ink-faint focus-within:ring-2 focus-within:ring-focus" title="Another colour">
+        <span className="sr-only">Another colour (now {colorName(value)})</span>
         <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
         <Plus className="absolute inset-0 m-auto size-3 text-ink-muted" strokeWidth={2} />
       </label>

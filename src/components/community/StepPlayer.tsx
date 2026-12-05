@@ -7,6 +7,7 @@ import { IconButton } from '../ui/Button';
 import { Scrubber } from '../ui/Scrubber';
 import { usePrefersReducedMotion } from '../../hooks';
 import { theme } from '../../theme';
+import { usePaperColors } from '../../prefs';
 
 /** Steps per second. */
 const RATE = 0.62;
@@ -56,7 +57,7 @@ export const StepPlayer: React.FC<{ compiled: CompiledDesign; autoPlay?: boolean
   const loc = animator.locate(progress);
   const done = progress >= total;
   const step = !done ? compiled.steps[loc.stepIndex] : null;
-  const paper = compiled.design.paper;
+  const paper = usePaperColors(compiled.design.paper.front ?? theme.paperBack, compiled.design.paper.back ?? theme.paperFront);
 
   return (
     <div className={className}>
@@ -64,8 +65,8 @@ export const StepPlayer: React.FC<{ compiled: CompiledDesign; autoPlay?: boolean
         <DesignViewer3D
           animator={animator}
           progress={Math.min(progress, total)}
-          front={paper.front ?? theme.paperBack}
-          back={paper.back ?? theme.paperFront}
+          front={paper.front}
+          back={paper.back}
           showCreases
           resetKey={0}
         />

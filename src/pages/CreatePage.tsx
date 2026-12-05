@@ -98,7 +98,7 @@ const Start: React.FC = () => {
                 toast.show({ tone: 'error', title: (e as Error).message });
               }
             }}
-            className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-surface-raised p-7 text-left transition-[border-color,box-shadow,translate] duration-200 hover:-translate-y-1 hover:border-line-strong hover:shadow-float focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+            className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-surface-raised p-7 text-left transition-[border-color,box-shadow,translate] duration-200 hover:-translate-y-1 hover:border-line-strong hover:shadow-float focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <span className="dog-ear" aria-hidden="true" style={{ ['--dog-ear-behind' as string]: 'var(--color-canvas)' }} />
             <ListOrdered className="size-6 text-ink" strokeWidth={1.75} />

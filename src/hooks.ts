@@ -1,14 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useReducedMotion } from './prefs';
 
-/** Tracks the user's "reduce motion" setting. */
+/**
+ * True when animations should stay still: the site's motion setting (Help → Display), which by
+ * default follows the operating system's "reduce motion".
+ */
 export function usePrefersReducedMotion(): boolean {
-  const query = '(prefers-reduced-motion: reduce)';
-  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setReduced(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return reduced;
+  return useReducedMotion();
 }

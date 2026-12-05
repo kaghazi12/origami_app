@@ -26,11 +26,12 @@ src/
   App.tsx                      picks the page from the URL hash (router.ts: #/, #/learn, #/crease-pattern, #/explore, #/d/<id>, #/u/<handle>, #/create[/<id>], #/signin)
   index.css                    Tailwind import, design tokens (@theme), base styles
   theme.ts                     the same colours for three.js and SVG (keep in sync with index.css)
+  prefs.ts                     display settings (motion, text size, high-contrast paper), set in Help (F1)
   pages/                       LandingPage, LearnPage, CreasePatternPage, ExplorePage, DesignPage, ProfilePage, SignInPage, CreatePage
   store/                       the site's data (people, designs, likes, comments, follows) in localStorage; db.ts is the API
   components/
-    ui/                        shared kit: Button, IconButton, SegmentedControl, Scrubber, Picker, Switch, Callout, Toast, Tooltip, Thumbnails, Motion (Reveal, FoldInText)
-    shell/                     TopBar and Wordmark, used on every page
+    ui/                        shared kit: Button, IconButton, SegmentedControl, Scrubber, Picker, Switch, Callout, Toast, Tooltip, Thumbnails, CreaseLegend (crease notation), Motion (Reveal, FoldInText)
+    shell/                     TopBar, Wordmark and HelpDialog, used on every page
     community/                 design cards, thumbnails, avatars, like button, user menu, step player
     editor/                    the design editor: FoldCanvas (draw a fold), CollapseCanvas (squash/petal on the crease pattern), StepEditor
     prototype/                 DesignViewer3D (Learn mode and the landing hero)
@@ -67,6 +68,7 @@ The rules that apply everywhere:
 - Animate with `motion`, following the skill's motion table, and respect reduced motion.
 - Write UI text for folders, not engineers: "Folding…", not "Web Worker Bar-and-Hinge"; "Show creases", not "Crease visibility toggle". Keep engine numbers (vertex count, residual force, stiffness) out of sight, behind a developer panel.
 - Pull a shared piece into `src/components/ui/` once it's used in both modes.
+- **Inclusive by default** (skill §9 and §9b): never colour alone (crease patterns from `ui/CreaseLegend`, hatching, icons, named swatches), WCAG AA contrast, everything usable with the keyboard and announced to screen readers (including the editor canvases), undo for every change, working at 320px and with large text. Follow Nielsen's ten heuristics as listed in the skill.
 - Engine and physics numbers in Crease pattern mode live in the sidebar's collapsed **Developer** panel. Keep them there.
 
 ## Engine conventions

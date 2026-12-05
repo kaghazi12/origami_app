@@ -66,8 +66,13 @@ describe('store', () => {
     expect(() => db.toggleFollow(ben.id)).toThrow(/yourself/);
     // the design's author may delete comments on it; others only their own
     db.signIn(ana.id);
-    db.deleteComment(c.id);
+    const gone = db.deleteComment(c.id)!;
     expect(db.comments(d.id)).toHaveLength(0);
+    // undo puts it back, by the same rules
+    db.restoreComment(gone);
+    expect(db.comments(d.id).map((x) => x.id)).toEqual([c.id]);
+    db.restoreComment(gone);
+    expect(db.comments(d.id)).toHaveLength(1);
   });
 
   it('remix copies the file into your drafts and remembers the original', () => {

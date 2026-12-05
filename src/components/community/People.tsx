@@ -36,7 +36,7 @@ export const PersonLink: React.FC<{ user: User | null; size?: 'xs' | 'sm'; class
     <a
       href={href.profile(user.handle)}
       className={cn(
-        'group/person relative z-10 inline-flex min-w-0 items-center gap-2 rounded-sm text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60',
+        'group/person relative z-10 inline-flex min-w-0 items-center gap-2 rounded-sm text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
         muted ? 'text-ink-muted hover:text-ink' : 'text-ink',
         className,
       )}

@@ -3,6 +3,8 @@ import type { Vec2 } from '../../engine/design';
 import { theme } from '../../theme';
 import type { StateOutline } from '../community/designFiles';
 import { lineAcross, sideOf, snap, type SnapTarget } from './actions';
+import { CREASE_STYLE, creaseDash } from '../ui/CreaseLegend';
+import { DIR_VEC, describePlace, describeTarget, dirOf, keyPoints, nearest, nearestInDir, sidePoints } from './keyboard';
 
 export interface FoldCanvasProps {
   outline: StateOutline;
@@ -17,14 +19,20 @@ export interface FoldCanvasProps {
   interactive: boolean;
   onPoint: (p: Vec2) => void;
   onMoving: (p: Vec2) => void;
+  /** Backspace: take back the last point. */
+  onBack?: () => void;
 }
 
 /**
  * The model from above, for drawing a fold: click two points for the fold line (they snap to
  * corners, edge middles and edges), then click the side that moves. The fold line is drawn in
  * diagram notation (valley dashed blue, mountain dash-dot red) and the moving side is tinted.
+ *
+ * Without a mouse: focus it (Tab), arrow keys jump to the nearest corner or edge middle that way
+ * (Shift+arrows nudge freely), Enter picks; then arrows choose the side and Enter picks it. Each move
+ * is read out (live region).
  */
-export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, points, moving, direction, interactive, onPoint, onMoving }) => {
+export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, points, moving, direction, interactive, onPoint, onMoving, onBack }) => {
   const clipId = useId();
   const g = useRef<SVGGElement>(null);
   const [hover, setHover] = useState<SnapTarget | null>(null);
@@ -41,6 +49,87 @@ export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, po
   }, [polys]);
   const stroke = size * 0.004;
   const stage: 'line' | 'side' | 'done' = points.length < 2 ? 'line' : moving ? 'done' : 'side';
+  const targets = useMemo(() => keyPoints(polys), [polys]);
+  const sides = useMemo(() => (points.length === 2 ? sidePoints(polys, points[0], points[1]) : []), [polys, points]);
+  const [focused, setFocused] = useState(false);
+  const [said, setSaid] = useState('');
+
+  /** Pick a point of the fold line (pointer and keyboard). False when it can't be used. */
+  const pickPoint = (s: SnapTarget): boolean => {
+    // the second point can't be the first
+    if (points.length === 1 && Math.hypot(s.point[0] - points[0][0], s.point[1] - points[0][1]) < size * 1e-3) {
+      setSaid('That is the first point. Choose another.');
+      return false;
+    }
+    onPoint(s.point);
+    // the line is complete: choosing the side starts again from the line's middle
+    if (points.length === 1) {
+      setHover(null);
+      setHoverRaw(null);
+    }
+    return true;
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!interactive) return;
+    const dir = dirOf(e.key);
+    const consume = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (e.key === 'Backspace' && onBack && (points.length || moving)) {
+      consume();
+      onBack();
+      setHover(null);
+      setSaid(moving ? 'Side cleared.' : 'Point taken back.');
+      return;
+    }
+    if (stage === 'line') {
+      const cur = hover?.point ?? null;
+      if (dir) {
+        consume();
+        let next: SnapTarget | null;
+        if (e.shiftKey && cur) {
+          const v = DIR_VEC[dir];
+          next = snap([cur[0] + v[0] * size * 0.01, cur[1] + v[1] * size * 0.01], polys, size * 0.004);
+        } else if (cur) {
+          const i = nearestInDir(targets.map((t) => t.point), cur, dir);
+          next = i >= 0 ? targets[i] : null;
+        } else {
+          next = targets[nearest(targets.map((t) => t.point), [box.x0, box.y1])] ?? null;
+        }
+        if (!next) {
+          setSaid('Nothing further that way.');
+          return;
+        }
+        setHover(next);
+        setHoverRaw(next.point);
+        setSaid(`${describeTarget(next, box)}. Enter picks it as point ${points.length + 1} of the fold line.`);
+      } else if ((e.key === 'Enter' || e.key === ' ') && hover) {
+        consume();
+        if (pickPoint(hover)) {
+          setSaid(points.length === 0 ? 'First point picked. Now the second point.' : 'Fold line drawn. Now choose the side that moves with the arrow keys.');
+        }
+      }
+    } else if (stage === 'side') {
+      const cur = hoverRaw;
+      if (dir) {
+        consume();
+        const mid: Vec2 = [(points[0][0] + points[1][0]) / 2, (points[0][1] + points[1][1]) / 2];
+        const i = nearestInDir(sides, cur ?? mid, dir);
+        if (i < 0) {
+          setSaid('No paper further that way.');
+          return;
+        }
+        setHoverRaw(sides[i]);
+        setSaid(`The paper toward the ${describePlace(sides[i], box)} moves. Enter chooses it.`);
+      } else if ((e.key === 'Enter' || e.key === ' ') && cur && sideOf(points[0], points[1], cur) !== 0) {
+        consume();
+        onMoving(cur);
+        setSaid('Side chosen. Check the preview, then press Enter to add the step.');
+      }
+    }
+  };
 
   const toModel = (e: React.PointerEvent): { p: Vec2; unitsPerPx: number } | null => {
     const m = g.current?.getScreenCTM();
@@ -61,10 +150,7 @@ export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, po
     const r = toModel(e);
     if (!r) return;
     if (stage === 'line') {
-      const s = snap(r.p, polys, 14 * r.unitsPerPx);
-      // the second point can't be the first
-      if (points.length === 1 && Math.hypot(s.point[0] - points[0][0], s.point[1] - points[0][1]) < size * 1e-3) return;
-      onPoint(s.point);
+      pickPoint(snap(r.p, polys, 14 * r.unitsPerPx));
     } else if (points.length === 2 && sideOf(points[0], points[1], r.p) !== 0) {
       onMoving(r.p);
     }
@@ -78,8 +164,8 @@ export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, po
         ? [points[0], (hover?.point ?? hoverRaw)!]
         : null;
   const valley = direction === 'valley';
-  const lineColor = valley ? theme.valley : theme.mountain;
-  const dash = valley ? `${size * 0.03} ${size * 0.02}` : `${size * 0.03} ${size * 0.012} ${size * 0.004} ${size * 0.012}`;
+  const lineColor = CREASE_STYLE[valley ? 'valley' : 'mountain'].color;
+  const dash = creaseDash(valley ? 'valley' : 'mountain', size * 0.01);
 
   // the side that moves: the side already chosen, or the one under the pointer
   const sidePoint = moving ?? (stage === 'side' ? hoverRaw : null);
@@ -104,18 +190,29 @@ export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, po
   }
 
   return (
+    <div className="relative size-full">
     <svg
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-      className="size-full touch-none select-none"
+      className="size-full touch-none select-none rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       style={{ cursor: interactive ? (stage === 'side' ? 'pointer' : 'crosshair') : 'default' }}
       onPointerMove={onMove}
-      onPointerLeave={() => { setHover(null); setHoverRaw(null); }}
+      onPointerLeave={() => { if (!focused) { setHover(null); setHoverRaw(null); } }}
       onPointerUp={onClick}
-      role="img"
-      aria-label="The model from above. Click two points to draw a fold line, then click the side that moves."
+      tabIndex={interactive ? 0 : -1}
+      onKeyDown={onKeyDown}
+      onFocus={() => setFocused(true)}
+      onBlur={() => { setFocused(false); setHover(null); setHoverRaw(null); }}
+      role="application"
+      aria-roledescription="fold drawing"
+      aria-label="The model from above, for drawing a fold"
+      aria-describedby={`${clipId}-help`}
     >
       <g ref={g} transform="scale(1,-1)">
         <defs>
+          {/* hatching on the side that moves, so it shows without relying on the tint's colour */}
+          <pattern id={`${clipId}-hatch`} patternUnits="userSpaceOnUse" width={size * 0.04} height={size * 0.04} patternTransform="rotate(45)">
+            <line x1={0} y1={0} x2={0} y2={size * 0.04} stroke={theme.ink} strokeOpacity={0.45} strokeWidth={stroke * 1.2} />
+          </pattern>
           <clipPath id={clipId}>
             {outline.faces.map((f) => (
               <path key={f.index} d={'M' + f.poly.map(([x, y]) => `${x} ${y}`).join('L') + 'Z'} />
@@ -134,6 +231,7 @@ export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, po
           />
         ))}
         {tint && <path d={tint} clipPath={`url(#${clipId})`} fill={theme.accent} fillOpacity={moving ? 0.38 : 0.22} />}
+        {tint && <path d={tint} clipPath={`url(#${clipId})`} fill={`url(#${clipId}-hatch)`} opacity={moving ? 1 : 0.6} />}
         {interactive && stage === 'line' &&
           corners.map((c, i) => <circle key={i} cx={c[0]} cy={c[1]} r={size * 0.007} fill={theme.ink} fillOpacity={0.35} />)}
         {lineEnds && (
@@ -164,5 +262,12 @@ export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, po
         )}
       </g>
     </svg>
+    <p id={`${clipId}-help`} className="sr-only">
+      Click two points, or use the arrow keys and Enter, to draw the fold line, then choose the side that moves. Shift with an arrow key nudges the point. Backspace takes back a point.
+    </p>
+    <div className="sr-only" role="status" aria-live="polite">
+      {focused ? said : ''}
+    </div>
+    </div>
   );
 };

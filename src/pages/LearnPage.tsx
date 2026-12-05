@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileUp, Pause, Play, RotateCcw, LocateFixed, Share2, Shuffle } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileUp, Pause, Play, RotateCcw, LocateFixed, Share2, Shuffle, TriangleAlert } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { compileDesign, DesignAnimator, DesignError, type CompiledDesign } from '../engine/design';
 import { DesignViewer3D } from '../components/prototype/DesignViewer3D';
@@ -18,6 +18,7 @@ import { usePrefersReducedMotion } from '../hooks';
 import { hashParam, href, navigate, usePageTitle } from '../router';
 import { db, useDb, LIMITS } from '../store';
 import { theme } from '../theme';
+import { usePaperColors } from '../prefs';
 
 interface Loaded {
   compiled: CompiledDesign | null;
@@ -224,8 +225,7 @@ export const LearnPage: React.FC = () => {
   };
 
   const bundled = loaded && STEP_DESIGNS.some((d) => d.id === loaded.source);
-  const front = design?.paper.front ?? theme.paperBack;
-  const back = design?.paper.back ?? theme.paperFront;
+  const { front, back } = usePaperColors(design?.paper.front ?? theme.paperBack, design?.paper.back ?? theme.paperFront);
   const stepLabel = atEnd ? 'Finished' : stepCount ? `Step ${loc.stepIndex + 1} of ${stepCount}` : '';
   const failedStep = compiled?.error ? compiled.error.step : null;
 
@@ -358,7 +358,7 @@ export const LearnPage: React.FC = () => {
                         className={cn(
                           'relative flex w-full items-start gap-3 rounded-md py-2 pl-3 pr-2 text-left text-sm',
                           'transition-colors duration-150 ease-out',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus/60',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus',
                           active ? 'text-ink' : done ? 'text-ink-muted hover:bg-sunken' : 'text-ink hover:bg-sunken',
                         )}
                       >
@@ -380,7 +380,13 @@ export const LearnPage: React.FC = () => {
                 {failedStep !== null && design && (
                   <li className="flex items-start gap-3 py-2 pl-3 pr-2 text-sm text-ink-faint">
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center text-xs tabular-nums">{failedStep + 1}</span>
-                    <span className="leading-5">{design.steps[failedStep].caption}</span>
+                    <span className="leading-5">
+                      {design.steps[failedStep].caption}
+                      <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-danger">
+                        <TriangleAlert className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                        Can’t be folded, so playback stops before it
+                      </span>
+                    </span>
                   </li>
                 )}
                 <li>
@@ -391,7 +397,7 @@ export const LearnPage: React.FC = () => {
                     className={cn(
                       'relative mt-1 flex w-full items-center gap-3 rounded-md py-2 pl-3 pr-2 text-left text-sm font-medium',
                       'transition-colors duration-150 ease-out',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus/60',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus',
                       atEnd ? 'text-ink' : 'text-ink-muted hover:bg-sunken hover:text-ink',
                     )}
                   >

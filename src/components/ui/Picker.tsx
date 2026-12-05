@@ -90,9 +90,9 @@ export const Picker: React.FC<PickerProps> = ({ items, value, onChange, fallback
         aria-label={`${label}: ${selected?.title ?? fallbackTitle ?? 'none'}`}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex h-8 w-full items-center gap-2 rounded-md border border-line-strong bg-surface-raised pl-2 pr-2 text-left text-sm',
+          'flex h-8 w-full items-center gap-2 rounded-md border border-line-field bg-surface-raised pl-2 pr-2 text-left text-sm',
           'transition-[background-color,border-color] duration-150 ease-out hover:bg-sunken',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 focus-visible:ring-offset-1',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1',
         )}
       >
         {selected?.thumbnail && <span className="size-5 shrink-0">{selected.thumbnail}</span>}

@@ -3,6 +3,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls, Center } from '@react-three/drei';
 import * as THREE from 'three';
 import { theme, rgb } from '../../theme';
+import { usePaperColors } from '../../prefs';
 
 import { CreaseEdgeInfo } from '../../engine/worker/types';
 import { computeBisectorPlane, sliceMeshWithPlane, floodFillFlap, BisectorPlane } from '../../engine/mesh/creaseSlice';
@@ -11,6 +12,45 @@ import { TriMesh, EdgeAssignment } from '../../engine/types';
 /** Crease line colours (diagram notation) as RGB for the vertex-colour buffer. */
 const MOUNTAIN_RGB = rgb(theme.mountain);
 const VALLEY_RGB = rgb(theme.valley);
+
+/**
+ * Crease lines in diagram notation: pattern 0 solid, 1 valley dashed (3 on, 2 off), 2 mountain
+ * dash-dot (3 on, 1.2 off, 0.5 on, 1.2 off), the same proportions as ui/CreaseLegend. Colours are
+ * written as given (sRGB), so they match the CSS tokens exactly.
+ */
+const creaseMaterial = new THREE.ShaderMaterial({
+  uniforms: { unit: { value: 0.006 } },
+  vertexShader: `
+    attribute vec3 lineColor;
+    attribute float pattern;
+    attribute float creaseDistance;
+    varying vec3 vColor;
+    varying float vPattern;
+    varying float vDist;
+    void main() {
+      vColor = lineColor;
+      vPattern = pattern;
+      vDist = creaseDistance;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform float unit;
+    varying vec3 vColor;
+    varying float vPattern;
+    varying float vDist;
+    void main() {
+      if (vPattern > 0.5) {
+        float u = vDist / unit;
+        if (vPattern < 1.5) {
+          if (mod(u, 5.0) > 3.0) discard;
+        } else {
+          float t = mod(u, 5.9);
+          if ((t > 3.0 && t < 4.2) || t > 4.7) discard;
+        }
+      }
+      gl_FragColor = vec4(vColor, 1.0);
+    }`,
+});
 const EDGE_RGB = rgb(theme.paperEdge);
 const OTHER_RGB = rgb(theme.lineStrong);
 
@@ -517,28 +557,50 @@ const PaperMesh: React.FC<{
     return geo;
   }, [indices.length]);
 
-  // Persistent crease line geometry
+  // Persistent crease line geometry. Diagram notation (ui/CreaseLegend): valley dashed, mountain
+  // dash-dot, so the lines differ without colour too. Each vertex gets its distance along its crease
+  // measured on the flat sheet (uvs), so the dashes run on continuously across the mesh edges a long
+  // crease is split into, and stay put while the paper folds.
   const creaseGeometry = useMemo(() => {
     if (creaseEdges.length === 0) return null;
     const geo = new THREE.BufferGeometry();
     const numLineVerts = creaseEdges.length * 2;
     const linePosAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts * 3), 3);
     const lineColAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts * 3), 3);
+    const patternAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts), 1);
+    const distAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts), 1);
+    const flat = uvs && uvs.length >= positions.length / 3 * 2 ? uvs : null;
 
-    // Prepopulate colors: Mountain red, Valley blue, Boundary dark
     for (let i = 0; i < creaseEdges.length; i++) {
       const e = creaseEdges[i];
-      // diagram notation: mountain red, valley blue, paper edge ink, the rest faint
+      // mountain red dash-dot, valley blue dashed, paper edge ink, the rest faint
       const [r, g, b] =
         e.assignment === 'M' ? MOUNTAIN_RGB : e.assignment === 'V' ? VALLEY_RGB : e.assignment === 'B' ? EDGE_RGB : OTHER_RGB;
       lineColAttr.setXYZ(i * 2 + 0, r, g, b);
       lineColAttr.setXYZ(i * 2 + 1, r, g, b);
+      const pattern = e.assignment === 'V' ? 1 : e.assignment === 'M' ? 2 : 0;
+      patternAttr.setX(i * 2, pattern);
+      patternAttr.setX(i * 2 + 1, pattern);
+      if (flat) {
+        // distance along the crease's direction, signed so collinear pieces agree
+        const ax = flat[e.v0 * 2], ay = flat[e.v0 * 2 + 1], bx = flat[e.v1 * 2], by = flat[e.v1 * 2 + 1];
+        let dx = bx - ax, dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len; dy /= len;
+        if (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dy < 0)) { dx = -dx; dy = -dy; }
+        distAttr.setX(i * 2, ax * dx + ay * dy);
+        distAttr.setX(i * 2 + 1, bx * dx + by * dy);
+      }
     }
 
     geo.setAttribute('position', linePosAttr);
-    geo.setAttribute('color', lineColAttr);
+    geo.setAttribute('lineColor', lineColAttr);
+    geo.setAttribute('pattern', patternAttr);
+    geo.setAttribute('creaseDistance', distAttr);
+    geo.userData.measured = !!flat;
     return geo;
-  }, [creaseEdges]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creaseEdges, uvs]);
 
   // Update geometry in-place on each incoming position buffer without reallocation
   useEffect(() => {
@@ -572,6 +634,16 @@ const PaperMesh: React.FC<{
           lineArr[i * 6 + 5] = positions[idx1 + 2] + 0.001;
         }
         linePosAttr.needsUpdate = true;
+        if (!creaseGeometry.userData.measured) {
+          // no flat coordinates: dash each mesh edge from its own start
+          const dist = creaseGeometry.getAttribute('creaseDistance') as THREE.BufferAttribute;
+          for (let i = 0; i < creaseEdges.length; i++) {
+            const o = i * 6;
+            dist.setX(i * 2, 0);
+            dist.setX(i * 2 + 1, Math.hypot(lineArr[o + 3] - lineArr[o], lineArr[o + 4] - lineArr[o + 1], lineArr[o + 5] - lineArr[o + 2]));
+          }
+          dist.needsUpdate = true;
+        }
       }
     }
   }, [positions, geometry, creaseGeometry, creaseEdges, showCreases]);
@@ -740,9 +812,7 @@ const PaperMesh: React.FC<{
 
       {/* 3D Crease Lines */}
       {showCreases && creaseGeometry && (
-        <lineSegments geometry={creaseGeometry} raycast={() => null}>
-          <lineBasicMaterial vertexColors linewidth={2} />
-        </lineSegments>
+        <lineSegments geometry={creaseGeometry} raycast={() => null} material={creaseMaterial} />
       )}
 
       {/* Live Dashed Crease Preview Line (In-Place Dynamic Draw Range) */}
@@ -866,8 +936,8 @@ export const OrigamiModernCanvas: React.FC<OrigamiModernCanvasProps> = ({
   uvs = null,
   creaseEdges,
   showCreases = true,
-  frontColor = theme.paperFront,
-  backColor = theme.paperBack,
+  frontColor: designFront = theme.paperFront,
+  backColor: designBack = theme.paperBack,
   className = '',
   showTable = false,
   paperThickness = 0.002,
@@ -890,6 +960,7 @@ export const OrigamiModernCanvas: React.FC<OrigamiModernCanvasProps> = ({
   onDragEnd,
   fitModelKey = 0,
 }) => {
+  const { front: frontColor, back: backColor } = usePaperColors(designFront, designBack);
   const orbitRef = useRef<any>(null);
   const [dblClickFit, setDblClickFit] = useState(0);
   const [isDragging, setIsDragging] = useState(false);

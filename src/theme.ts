@@ -8,7 +8,7 @@ export const theme = {
   surface: '#f6f7f2',
   ink: '#121a30',
   inkMuted: '#4a5267',
-  inkFaint: '#81889a',
+  inkFaint: '#5f6679',
   line: '#d4d8cd',
   lineStrong: '#b5bbae',
   paper: '#f6f7f2',
@@ -19,6 +19,8 @@ export const theme = {
   /** Default paper when a file doesn't give colours: white front, marigold back. */
   paperFront: '#fbfbf8',
   paperBack: '#f5b301',
+  /** High-contrast paper (Help → Display): near-black coloured side, white other side; 18:1, and still 3:1 or more against both crease colours. */
+  contrastPaperFront: '#101216',
   /** Hemisphere light: white sky, cool paper-coloured bounce from below. */
   lightSky: '#ffffff',
   lightGround: '#cfd4c8',

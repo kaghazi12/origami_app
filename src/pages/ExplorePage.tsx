@@ -114,7 +114,7 @@ export const ExplorePage: React.FC = () => {
                   exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.15 } }}
                   style={{ transformOrigin: 'top center', transformPerspective: 1000 }}
                 >
-                  <DesignCard design={d} />
+                  <DesignCard design={d} headingLevel={2} />
                 </motion.li>
               ))}
             </AnimatePresence>

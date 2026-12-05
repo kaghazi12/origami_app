@@ -41,7 +41,7 @@ export const LikeButton: React.FC<{ designId: string; size?: 'sm' | 'md'; classN
       }}
       className={cn(
         'relative z-10 inline-flex items-center gap-1.5 rounded-md font-medium tabular-nums transition-colors duration-150',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
         size === 'sm' ? 'h-7 px-1.5 text-xs' : 'h-8 border border-line-strong bg-surface-raised px-3 text-sm shadow-edge hover:bg-surface',
         liked ? 'text-ink' : 'text-ink-muted hover:text-ink',
         className,
@@ -56,7 +56,8 @@ export const LikeButton: React.FC<{ designId: string; size?: 'sm' | 'md'; classN
 };
 
 /** A design in a grid: picture, title, who shared it, likes and comments. The whole card opens it. */
-export const DesignCard: React.FC<{ design: DesignRecord; showAuthor?: boolean }> = ({ design, showAuthor = true }) => {
+export const DesignCard: React.FC<{ design: DesignRecord; showAuthor?: boolean; /** h2 in a grid right under the page's h1, else h3. */ headingLevel?: 2 | 3 }> = ({ design, showAuthor = true, headingLevel = 3 }) => {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const { author, comments, remixOf } = useDb((d) => ({
     author: d.user(design.authorId),
     comments: d.commentCount(design.id),
@@ -71,14 +72,14 @@ export const DesignCard: React.FC<{ design: DesignRecord; showAuthor?: boolean }
         )}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">
-        <h3 className="font-display text-lg font-semibold leading-snug tracking-tight text-ink">
+        <Heading className="font-display text-lg font-semibold leading-snug tracking-tight text-ink">
           <a
             href={design.status === 'draft' ? href.edit(design.id) : href.design(design.id)}
-            className="after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:rounded-lg after:focus-visible:ring-2 after:focus-visible:ring-focus/60"
+            className="after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:rounded-lg after:focus-visible:ring-2 after:focus-visible:ring-focus"
           >
             {design.title}
           </a>
-        </h3>
+        </Heading>
         <p className="text-xs text-ink-muted">{designMeta(design)}</p>
         {remixOf && (
           <p className="inline-flex items-center gap-1 text-xs text-ink-muted">

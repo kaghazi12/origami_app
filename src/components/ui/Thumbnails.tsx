@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import type { FoldFormat } from '../../engine/types';
 import { theme } from '../../theme';
+import { CREASE_STYLE, creaseDash } from './CreaseLegend';
 
 /**
  * A crease pattern drawn flat, in diagram notation: mountain dash-dot in red, valley dashed in
@@ -51,8 +52,8 @@ export const CreaseThumbnail: React.FC<{
       {data.groups.O.length > 0 && (
         <path d={data.groups.O.join('')} stroke={theme.lineStrong} strokeWidth={weight * 0.75} fill="none" {...sw} />
       )}
-      <path d={data.groups.V.join('')} stroke={theme.valley} strokeWidth={weight} strokeDasharray={`${weight * 3} ${weight * 2}`} fill="none" {...sw} />
-      <path d={data.groups.M.join('')} stroke={theme.mountain} strokeWidth={weight} fill="none" {...sw} />
+      <path d={data.groups.V.join('')} stroke={CREASE_STYLE.valley.color} strokeWidth={weight} strokeDasharray={creaseDash('valley', weight)} fill="none" {...sw} />
+      <path d={data.groups.M.join('')} stroke={CREASE_STYLE.mountain.color} strokeWidth={weight} strokeDasharray={creaseDash('mountain', weight)} fill="none" {...sw} />
       <path d={data.groups.B.join('')} stroke={theme.paperEdge} strokeWidth={weight * 1.25} fill="none" strokeLinecap="square" {...sw} />
     </svg>
   );

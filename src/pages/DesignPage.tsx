@@ -44,7 +44,7 @@ const Comments: React.FC<{ design: DesignRecord }> = ({ design }) => {
   return (
     <section aria-labelledby="comments" className="mt-12">
       <h2 id="comments" className="font-display text-2xl font-semibold tracking-tight text-ink">
-        Comments <span className="text-ink-faint">{comments.length || ''}</span>
+        Comments <span className="text-ink-faint">{comments.length ? <><span className="sr-only">(</span>{comments.length}<span className="sr-only">)</span></> : ''}</span>
       </h2>
       <ul className="mt-6 space-y-5">
         <AnimatePresence initial={false}>
@@ -76,8 +76,30 @@ const Comments: React.FC<{ design: DesignRecord }> = ({ design }) => {
                     {canDelete && (
                       <button
                         type="button"
-                        onClick={() => db.deleteComment(c.id)}
-                        className="ml-auto rounded-sm text-xs text-ink-faint opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60 group-hover:opacity-100"
+                        aria-label={author?.id === me?.id ? 'Delete your comment' : `Delete ${author?.name ?? 'this'}’s comment`}
+                        onClick={() => {
+                          try {
+                            const gone = db.deleteComment(c.id);
+                            if (gone) {
+                              toast.show({
+                                title: 'Comment deleted',
+                                action: {
+                                  label: 'Undo',
+                                  onClick: () => {
+                                    try {
+                                      db.restoreComment(gone);
+                                    } catch (err) {
+                                      toast.show({ tone: 'error', title: (err as Error).message });
+                                    }
+                                  },
+                                },
+                              });
+                            }
+                          } catch (err) {
+                            toast.show({ tone: 'error', title: (err as Error).message });
+                          }
+                        }}
+                        className="-my-1 ml-auto rounded-sm px-1 py-1 text-xs text-ink-faint transition-opacity hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
                       >
                         Delete
                       </button>
