@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LogIn, LogOut, Plus, UserRound } from 'lucide-react';
-import { db, useDb } from '../../store';
+import { actions, useMe } from '../../store';
+import { useToast } from '../ui/Toast';
 import { ROUTES, href, navigate } from '../../router';
 import { buttonClasses } from '../ui/Button';
 import { cn } from '../ui/cn';
@@ -9,7 +10,8 @@ import { Avatar } from './People';
 
 /** Top-bar account control: "Sign in", or your avatar with a small menu. */
 export const UserMenu: React.FC = () => {
-  const me = useDb((d) => d.me);
+  const { data: me, isPending } = useMe();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -27,6 +29,8 @@ export const UserMenu: React.FC = () => {
     };
   }, [open]);
 
+  // nothing until we know (avoids "Sign in" flashing for a signed-in person)
+  if (isPending) return <span className="size-8" aria-hidden="true" />;
   if (!me) {
     return (
       <a href={href.signin()} className={buttonClasses('ghost', 'md', 'px-2 text-ink sm:px-3')}>
@@ -82,8 +86,10 @@ export const UserMenu: React.FC = () => {
               className={cn(item)}
               onClick={() => {
                 setOpen(false);
-                db.signOut();
-                navigate(ROUTES.explore);
+                actions
+                  .signOut()
+                  .then(() => navigate(ROUTES.explore))
+                  .catch((e) => toast.show({ tone: 'error', title: 'Couldn’t sign out', detail: (e as Error).message }));
               }}
             >
               <LogOut className="size-4 text-ink-muted" strokeWidth={1.75} /> Sign out

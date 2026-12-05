@@ -113,11 +113,11 @@ Recommended in this phase, before links get shared. Hash links never reach a ser
 |---|---|---|
 | 1 | **Setup.** Supabase projects, `supabase/` folder and CLI, env vars, `@supabase/supabase-js` and `@tanstack/react-query`, `vercel.json`, path routes | The app deploys to Vercel (still local data) and old `#/` links redirect |
 | 2 | **Schema.** Migrations for tables, triggers, RLS, RPCs; pgTAP tests; seed script | **Done locally.** `npm run db:test` (43 checks) passes; `npm run generate:seed` writes the library designs |
-| 3 | **Data layer.** `Backend` interface, `LocalBackend`, query hooks; every page moved to the hooks with loading and error states | The app works exactly as now on `LocalBackend`, and the axe and keyboard checks still pass |
-| 4 | **Supabase backend and sign-in.** `SupabaseBackend`, username and password sign-up and sign-in, change username and password, sign out, session handling | You can sign up and sign in on local Supabase and edit your profile |
-| 5 | **Designs.** Drafts with autosave, publish with thumbnail, unpublish, delete, remix RPC, files on the design, Learn, Crease pattern and editor pages, import of old local drafts | The full create, publish and remix flow works across two browsers |
-| 6 | **Social and feeds.** Likes, comments (with undo), follows, Explore with search, sort, Following feed, pagination ("Load more"), profile tabs | The browser smoke test passes on staging |
-| 7 | **Production.** Production project, domain, auth URLs, CI migrations, docs (`CLAUDE.md`, ROADMAP) | Live on Vercel |
+| 3 | **Data layer.** `Backend` interface (`src/store/backend.ts`), `LocalBackend`, query hooks (`hooks.ts`); every page on the hooks with loading and error states | **Done.** Tested in `backend.test.ts`; axe clean and the keyboard flow passes |
+| 4 | **Supabase backend and sign-in.** `SupabaseBackend`, username and password sign-up and sign-in, change username and password, sign out, session handling | **Done.** Checked end to end in a browser against local Supabase |
+| 5 | **Designs.** Drafts with autosave, publish with thumbnail, unpublish, delete, remix, files on the design, Learn, Crease pattern and editor pages, import of old local drafts | **Done** |
+| 6 | **Social and feeds.** Likes, comments (with undo), follows, Explore with search, sort, Following feed, paging ("Show more"), profile tabs | **Done.** Paging is by offset for now (simple; switch to keyset if lists get long) |
+| 7 | **Production.** Supabase project, Vercel project, environment variables | Steps in `docs/DEPLOY.md`; needs your accounts |
 | later | Server-side file validation, reporting and moderation, notifications, link previews, live comments (Realtime), rate limits | |
 
 ## Decisions (confirmed)

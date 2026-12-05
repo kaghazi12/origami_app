@@ -13,7 +13,7 @@ import { cn } from '../components/ui/cn';
 import { PATTERNS, STEP_DESIGNS, patternById } from '../designs';
 import { usePrefersReducedMotion } from '../hooks';
 import { ROUTES, href, usePageTitle } from '../router';
-import { useDb } from '../store';
+import { useDesigns } from '../store';
 import { DesignCard } from '../components/community/DesignCard';
 import { theme } from '../theme';
 
@@ -307,7 +307,8 @@ const StepPreview: React.FC = () => {
 
 /** The newest designs people shared, and the way into Explore and Create. */
 const CommunityStrip: React.FC = () => {
-  const latest = useDb((d) => d.designs({ sort: 'new' }).slice(0, 4));
+  // nothing while loading or when it fails: the strip is a bonus on this page
+  const latest = useDesigns({ sort: 'new' }, { limit: 4 }).items;
   if (!latest.length) return null;
   return (
     <section aria-labelledby="community" className="border-t border-line bg-canvas">

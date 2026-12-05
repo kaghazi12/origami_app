@@ -11,7 +11,8 @@ import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
 import { colorName } from '../components/ui/colorNames';
-import { db, useDb, LIMITS, PAPER_COLORS, StoreError, type User } from '../store';
+import { CardSkeletons, LoadError, Loading } from '../components/ui/LoadState';
+import { actions, getBackend, useDesigns, useMe, useMyFollows, useProfile, LIMITS, PAPER_COLORS, StoreError, type User } from '../store';
 import { ROUTES, href, navigate, usePageTitle } from '../router';
 
 type Tab = 'designs' | 'drafts' | 'liked';
@@ -22,16 +23,23 @@ const EditProfile: React.FC<{ user: User; open: boolean; onClose: () => void }> 
   const [handle, setHandle] = useState(user.handle);
   const [bio, setBio] = useState(user.bio);
   const [color, setColor] = useState(user.color);
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const passwords = getBackend().passwords;
+  const save = async () => {
+    if (password && password.length < 8) return setError('Use at least 8 characters for your password.');
+    setSaving(true);
     try {
-      const u = db.updateProfile({ name, handle, bio, color });
-      toast.show({ title: 'Profile saved' });
+      const u = await actions.updateProfile({ name, handle, bio, color });
+      if (password) await actions.changePassword(password);
+      toast.show({ title: password ? 'Profile and password saved' : 'Profile saved' });
       onClose();
-      if (u.handle !== user.handle) navigate(href.profile(u.handle));
+      if (u.handle !== user.handle) navigate(href.profile(u.handle), { replace: true });
     } catch (e) {
-      if (e instanceof StoreError) setError(e.message);
-      else throw e;
+      setError(e instanceof StoreError ? e.message : `Couldn’t save: ${(e as Error).message}`);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -42,8 +50,8 @@ const EditProfile: React.FC<{ user: User; open: boolean; onClose: () => void }> 
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save}>
-            Save
+          <Button variant="primary" onClick={() => void save()} disabled={saving}>
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </>
       }
@@ -71,6 +79,16 @@ const EditProfile: React.FC<{ user: User; open: boolean; onClose: () => void }> 
             ))}
           </div>
         </fieldset>
+        {passwords && (
+          <TextField
+            label="New password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); setError(null); }}
+            hint="Leave empty to keep your password. At least 8 characters."
+          />
+        )}
         {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
       </div>
     </Dialog>
@@ -86,32 +104,34 @@ const Stat: React.FC<{ value: number; label: string }> = ({ value, label }) => (
 
 export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
   const toast = useToast();
-  const user = useDb((d) => d.userByHandle(handle));
-  const me = useDb((d) => d.me);
+  const profile = useProfile(handle);
+  const user = profile.data ?? null;
+  const me = useMe().data ?? null;
+  const myFollows = useMyFollows().data;
+  const following = !!user && !!myFollows?.has(user.id);
   const own = !!me && !!user && me.id === user.id;
   const [tab, setTab] = useState<Tab>('designs');
   const [editing, setEditing] = useState(false);
   usePageTitle(user ? `${user.name} (@${user.handle})` : 'Profile');
 
-  const stats = useDb((d) =>
-    user
-      ? {
-          designs: d.designs({ authorId: user.id }).length,
-          likes: d.likesReceived(user.id),
-          followers: d.followerCount(user.id),
-          following: d.followingCount(user.id),
-          isFollowing: d.isFollowing(user.id),
-        }
-      : null,
+  const list = useDesigns(
+    tab === 'liked' ? { likedBy: user?.id } : tab === 'drafts' ? { authorId: user?.id, draftsOnly: true } : { authorId: user?.id },
+    { enabled: !!user && (tab !== 'drafts' || own) },
   );
-  const list = useDb((d) => {
-    if (!user) return [];
-    if (tab === 'liked') return d.designs({ likedBy: user.id });
-    if (tab === 'drafts') return own ? d.designs({ authorId: user.id, includeDrafts: true }).filter((x) => x.status === 'draft') : [];
-    return d.designs({ authorId: user.id });
-  });
 
-  if (!user || !stats) {
+  if (profile.isPending || profile.error) {
+    return (
+      <div className="min-h-dvh bg-canvas">
+        <TopBar route="profile" className="sticky top-0 z-40" />
+        <main>
+          <h1 className="sr-only">@{handle}</h1>
+          {profile.error ? <LoadError error={profile.error} what="this profile" onRetry={() => void profile.refetch()} /> : <Loading label="Loading profile…" />}
+        </main>
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="min-h-dvh bg-canvas">
         <TopBar route="profile" className="sticky top-0 z-40" />
@@ -169,19 +189,15 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
               </>
             ) : (
               <Button
-                variant={stats.isFollowing ? 'secondary' : 'primary'}
-                icon={stats.isFollowing ? Check : UserPlus}
-                aria-pressed={stats.isFollowing}
+                variant={following ? 'secondary' : 'primary'}
+                icon={following ? Check : UserPlus}
+                aria-pressed={following}
                 onClick={() => {
                   if (!me) return navigate(href.signin());
-                  try {
-                    db.toggleFollow(user.id);
-                  } catch (e) {
-                    toast.show({ tone: 'error', title: (e as Error).message });
-                  }
+                  actions.setFollow(user, !following).catch((e) => toast.show({ tone: 'error', title: (e as Error).message }));
                 }}
               >
-                {stats.isFollowing ? 'Following' : 'Follow'}
+                {following ? 'Following' : 'Follow'}
               </Button>
             )}
           </div>
@@ -189,17 +205,23 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
 
         {user.bio && <p className="mt-5 max-w-xl text-ink-muted">{user.bio}</p>}
         <div className="mt-6 flex flex-wrap gap-x-10 gap-y-3">
-          <Stat value={stats.designs} label="designs" />
-          <Stat value={stats.likes} label="likes received" />
-          <Stat value={stats.followers} label="followers" />
-          <Stat value={stats.following} label="following" />
+          <Stat value={user.designCount} label="designs" />
+          <Stat value={user.likesReceived} label="likes received" />
+          <Stat value={user.followerCount} label="followers" />
+          <Stat value={user.followingCount} label="following" />
         </div>
 
         <div className="mt-10 border-b border-line pb-4">
           <SegmentedControl<Tab> label="Show" value={tab} onChange={setTab} segments={tabs} />
         </div>
 
-        {list.length === 0 ? (
+        {list.loading ? (
+          <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label="Loading designs">
+            <CardSkeletons count={4} />
+          </ul>
+        ) : list.error && list.items.length === 0 ? (
+          <LoadError error={list.error} what="designs" onRetry={list.retry} />
+        ) : list.items.length === 0 ? (
           <div className="mt-12 rounded-lg border-2 border-dashed border-line-strong px-6 py-14 text-center">
             <p className="font-display text-lg font-semibold text-ink">
               {tab === 'liked' ? 'No likes yet.' : tab === 'drafts' ? 'No drafts.' : own ? 'You haven’t shared anything yet.' : 'Nothing shared yet.'}
@@ -212,12 +234,19 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
           </div>
         ) : (
           <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {list.map((d, i) => (
+            {list.items.map((d, i) => (
               <motion.li key={d.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.04, duration: 0.35 }}>
                 <DesignCard design={d} showAuthor={tab === 'liked'} headingLevel={2} />
               </motion.li>
             ))}
           </ul>
+        )}
+        {list.hasMore && (
+          <div className="mt-10 flex justify-center">
+            <Button onClick={list.loadMore} disabled={list.loadingMore}>
+              {list.loadingMore ? 'Loading…' : 'Show more'}
+            </Button>
+          </div>
         )}
       </main>
       {own && me && editing && <EditProfile user={me} open={editing} onClose={() => setEditing(false)} />}

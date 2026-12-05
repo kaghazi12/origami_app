@@ -1,10 +1,10 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { CreaseThumbnail } from '../ui/Thumbnails';
 import { cn } from '../ui/cn';
 import { theme } from '../../theme';
-import { usePaperColors } from '../../prefs';
+import { usePaperColors, usePrefs } from '../../prefs';
 import type { DesignRecord } from '../../store';
-import { loadDesign, outlineOf, type StateOutline } from './designFiles';
+import { outlineOf, useLoadedDesign, type StateOutline } from './designFiles';
 
 /** A paper state from above: faces in layer order, each in the colour of the side facing up. */
 export const StateThumbnail: React.FC<{ outline: StateOutline; front: string; back: string; className?: string; title?: string }> = ({
@@ -36,11 +36,26 @@ export const StateThumbnail: React.FC<{ outline: StateOutline; front: string; ba
   );
 };
 
-/** A design's picture for cards: the finished model (steps) or the crease pattern (pattern). */
+/**
+ * A design's picture for cards: the finished model (steps) or the crease pattern (pattern). Uses the
+ * picture saved when it was published when there is one (so lists don't download files), unless
+ * the high-contrast paper setting needs it redrawn; otherwise opens the file.
+ */
 export const DesignThumb: React.FC<{ design: DesignRecord; className?: string }> = ({ design, className }) => {
-  const loaded = useMemo(() => loadDesign(design), [design]);
-  const designPaper = loaded.kind === 'steps' ? loaded.compiled?.design.paper : undefined;
+  const prefs = usePrefs();
+  const saved = design.thumbnail && !(prefs.paper === 'contrast' && design.kind === 'steps') ? design.thumbnail : null;
+  if (saved) {
+    // an <img> never runs anything inside the SVG
+    return <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(saved)}`} alt={`${design.title}, ${design.kind === 'steps' ? 'finished' : 'crease pattern'}`} className={cn('object-contain', className)} />;
+  }
+  return <DrawnThumb design={design} className={className} />;
+};
+
+const DrawnThumb: React.FC<{ design: DesignRecord; className?: string }> = ({ design, className }) => {
+  const { loaded } = useLoadedDesign(design);
+  const designPaper = loaded?.kind === 'steps' ? loaded.compiled?.design.paper : undefined;
   const paper = usePaperColors(designPaper?.front ?? theme.paperBack, designPaper?.back ?? theme.paperFront);
+  if (!loaded) return <div className={cn('bg-viewer', className)} aria-hidden="true" />;
   if (loaded.kind === 'steps') {
     const c = loaded.compiled;
     if (!c) return <div className={cn('bg-sunken', className)} />;

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from './components/ui/Toast';
+import { queryClient } from './store';
 import { CreasePatternPage } from './pages/CreasePatternPage';
 import { CreatePage } from './pages/CreatePage';
 import { DesignPage } from './pages/DesignPage';
@@ -59,6 +61,7 @@ export const App: React.FC = () => {
   return (
     // reducedMotion: "user" follows the system (opacity fades stay, movement goes); the Display
     // setting can force it either way
+    <QueryClientProvider client={queryClient}>
     <MotionConfig reducedMotion={prefs.motion === 'reduce' ? 'always' : prefs.motion === 'full' ? 'never' : 'user'}>
       <ToastProvider>
         {/* popLayout: the old page is lifted out while the new one comes in, so the top bar's
@@ -80,6 +83,7 @@ export const App: React.FC = () => {
         </div>
       </ToastProvider>
     </MotionConfig>
+    </QueryClientProvider>
   );
 };
 

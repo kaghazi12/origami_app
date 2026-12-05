@@ -7,7 +7,7 @@ import { compileDesign, type CompiledDesign, type PaperState } from '../../engin
 import { worldPolygon } from '../../engine/design';
 import { prepareFold, type FoldReport } from '../../engine/fold/prepare';
 import type { FoldFormat } from '../../engine/types';
-import { db, type DesignRecord } from '../../store';
+import { useDesignFile, type DesignRecord } from '../../store';
 
 export type LoadedDesign =
   | { kind: 'steps'; compiled: CompiledDesign | null; error: string | null; file: unknown }
@@ -15,11 +15,11 @@ export type LoadedDesign =
 
 const cache = new Map<string, LoadedDesign>();
 
-export function loadDesign(rec: DesignRecord): LoadedDesign {
+/** Fold (steps) or prepare (pattern) a design's file. Cached per design version. */
+export function loadDesign(rec: DesignRecord, file: unknown): LoadedDesign {
   const key = `${rec.id}@${rec.updatedAt}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const file = db.fileOf(rec);
   let out: LoadedDesign;
   if (rec.kind === 'steps') {
     try {
@@ -38,6 +38,16 @@ export function loadDesign(rec: DesignRecord): LoadedDesign {
   }
   cache.set(key, out);
   return out;
+}
+
+/**
+ * A design's file, loaded (fetched from the server when it isn't bundled) and opened. `loaded` is
+ * null while the file is on its way; `error` is set when it couldn't be fetched.
+ */
+export function useLoadedDesign(rec: DesignRecord | null | undefined): { loaded: LoadedDesign | null; error: Error | null; retry: () => void } {
+  const file = useDesignFile(rec);
+  const loaded = rec && file.data !== undefined ? loadDesign(rec, file.data) : null;
+  return { loaded, error: (file.error as Error | null) ?? null, retry: () => void file.refetch() };
 }
 
 /**

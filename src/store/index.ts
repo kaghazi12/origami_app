@@ -1,14 +1,20 @@
 /**
- * The site's data for the pages: one database for this browser, and a hook that re-renders when
- * it changes (here or in another tab).
+ * The site's data for the pages. Pages use the hooks and actions from hooks.ts, never a backend
+ * directly. Which backend runs is decided at the bottom: Supabase when its keys are set, else this
+ * browser's localStorage (LocalBackend). See docs/BACKEND_PLAN.md.
  */
-import { useCallback, useSyncExternalStore } from 'react';
 import { Db, type StorageLike } from './db';
+import { LocalBackend } from './localBackend';
+import { SupabaseBackend } from './supabaseBackend';
+import { setBackend } from './hooks';
 import { resolveBundled, seedState } from './seed';
 
 export * from './schema';
-export { Db, PAPER_COLORS, type DesignQuery, type NewDesign } from './db';
+export * from './backend';
+export * from './hooks';
+export { PAPER_COLORS } from './db';
 export { resolveBundled } from './seed';
+export { shouldOfferImport, markImportOffered, importLocalDesigns } from './importLocal';
 
 const KEY = 'origami.db.v1';
 
@@ -25,25 +31,19 @@ function browserStorage(): StorageLike {
   }
 }
 
-export const db = new Db({ storage: browserStorage(), key: KEY, seed: () => seedState(), resolveBundled });
-
+const localDb = new Db({ storage: browserStorage(), key: KEY, seed: () => seedState(), resolveBundled });
 if (typeof window !== 'undefined') {
+  // another tab changed it
   window.addEventListener('storage', (e) => {
-    if (e.key === KEY) db.reloadFromStorage();
+    if (e.key === KEY) localDb.reloadFromStorage();
   });
 }
 
 /**
- * Read from the database and re-render when it changes:
- *   const me = useDb((db) => db.me);
- * The selector runs on every render, so keep it cheap or memoise what you derive from it.
+ * Supabase when its address and publishable key are set (.env.local, or the Vercel project's
+ * environment), unless VITE_BACKEND=local asks for this browser's store anyway.
  */
-export function useDb<T>(select: (d: Db) => T): T {
-  const version = useSyncExternalStore(
-    useCallback((fn: () => void) => db.subscribe(fn), []),
-    () => db.version,
-    () => db.version,
-  );
-  void version;
-  return select(db);
-}
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+const useSupabase = !!url && !!key && import.meta.env.VITE_BACKEND !== 'local';
+setBackend(useSupabase ? new SupabaseBackend(url!, key!) : new LocalBackend(localDb));

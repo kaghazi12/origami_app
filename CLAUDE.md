@@ -29,7 +29,7 @@ src/
   theme.ts                     the same colours for three.js and SVG (keep in sync with index.css)
   prefs.ts                     display settings (motion, text size, high-contrast paper), set in Help (F1)
   pages/                       LandingPage, LearnPage, CreasePatternPage, ExplorePage, DesignPage, ProfilePage, SignInPage, CreatePage
-  store/                       the site's data (people, designs, likes, comments, follows) in localStorage; db.ts is the API
+  store/                       the site's data: backend.ts (interface), supabaseBackend.ts, localBackend.ts (+ db.ts), hooks.ts (what pages use)
   components/
     ui/                        shared kit: Button, IconButton, SegmentedControl, Scrubber, Picker, Switch, Callout, Toast, Tooltip, Thumbnails, CreaseLegend (crease notation), Motion (Reveal, FoldInText)
     shell/                     TopBar, Wordmark and HelpDialog, used on every page
@@ -43,15 +43,20 @@ src/
     fold/                      FOLD parsing, unfolding
     mesh/  physics/            bar-and-hinge physics (runs in worker/)
 origami-fold-engine/tests/     engine tests
-docs/                          ROADMAP.md, BACKEND_PLAN.md, ENGINE_AUDIT.md, screenshots
+docs/                          ROADMAP.md, BACKEND_PLAN.md, DEPLOY.md, ENGINE_AUDIT.md, screenshots
 supabase/                      Supabase config (config.jsonc) and SQL migrations
 ```
 
-## Sharing (backend in progress: Supabase + Vercel)
+## Sharing: Supabase + Vercel
 
-The plan, phases and decisions are in `docs/BACKEND_PLAN.md` (username and password sign-in with no email, path URLs, the local store kept for development and tests, local Supabase in Docker). `supabase/` holds the Supabase config and migrations; `vercel.json` serves `index.html` for every path. In-app links are plain `<a href="/…">` (or `navigate()`); `router.ts` turns their clicks into history changes, so never build `#/…` links again.
+Profiles, designs (drafts and published), likes, comments, follows and remixes go through one async interface, `Backend` (`src/store/backend.ts`), with two implementations chosen in `src/store/index.ts`:
 
-Profiles, designs (drafts and published), likes, comments, follows and remixes live in this browser's localStorage, through `src/store/db.ts`. It enforces what a server would (sign in to change anything, only your own designs and comments, drafts private, size limits) and is tested in `origami-fold-engine/tests/store.test.ts`. Pages read it with `useDb((db) => …)` and change it with `db.…` calls only, so a real backend replaces `db.ts` and nothing else. A new browser is seeded (`seed.ts`) with the bundled designs under the "Origami library" account and two made-up sample people. Bundled designs are stored as references (`source: { type: 'bundled' }`), uploads and authored designs inline.
+- `SupabaseBackend` when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are set (`.env.local`, or Vercel's environment). Postgres enforces the rules: row-level security, column grants and the functions in `supabase/migrations/`, tested by `supabase/tests/database/` (`npm run db:test`). Accounts are a username and password; each has a hidden `<handle>@users.origami.invalid` email that is never mailed, found at sign-in by `login_email`.
+- `LocalBackend` otherwise (or with `VITE_BACKEND=local`): this browser's localStorage through `db.ts`, with sample people and "continue as". Tested in `store.test.ts` and `backend.test.ts`.
+
+Pages never call a backend: they read with the hooks in `src/store/hooks.ts` (`useMe`, `useDesign`, `useDesigns`, `useProfile`, `useComments`, `useMyLikes`… cached by TanStack Query) and change data with `actions.…` (likes and follows update on screen at once and roll back on failure). Every read has a loading and an error state (`ui/LoadState`). A design's file loads separately (`useDesignFile` / `useLoadedDesign`); bundled designs are references (`source: { type: 'bundled' }`), server files are `{ type: 'stored' }`. Published designs keep a small SVG `thumbnail` (`community/thumbnailSvg.ts`), shown only through `<img>`.
+
+Plan and decisions: `docs/BACKEND_PLAN.md`. Deploying: `docs/DEPLOY.md`. URLs are paths (`/d/<id>`); in-app links are plain `<a href="/…">` or `navigate()`, never `#/…`.
 
 ## The two modes
 

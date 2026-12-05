@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Heart, MessageCircle, Shuffle } from 'lucide-react';
-import { db, useDb, type DesignRecord } from '../../store';
+import { actions, useMe, useMyLikes, type Design, type DesignRecord } from '../../store';
 import { href, navigate } from '../../router';
 import { difficultyLabel } from '../../designs';
 import { useToast } from '../ui/Toast';
@@ -18,14 +18,16 @@ export function designMeta(d: DesignRecord): string {
 }
 
 /** Heart toggle with the count. Signed out, it takes you to sign in and back. */
-export const LikeButton: React.FC<{ designId: string; size?: 'sm' | 'md'; className?: string }> = ({ designId, size = 'md', className }) => {
+export const LikeButton: React.FC<{ design: Design; size?: 'sm' | 'md'; className?: string }> = ({ design, size = 'md', className }) => {
   const toast = useToast();
-  const { liked, count, signedIn } = useDb((d) => ({ liked: d.likedByMe(designId), count: d.likeCount(designId), signedIn: !!d.me }));
+  const signedIn = !!useMe().data;
+  const liked = !!useMyLikes().data?.has(design.id);
+  const count = design.likeCount;
   return (
     <button
       type="button"
       aria-pressed={liked}
-      aria-label={liked ? `Unlike (${count} likes)` : `Like (${count} likes)`}
+      aria-label={`${liked ? 'Unlike' : 'Like'} (${count} ${count === 1 ? 'like' : 'likes'})`}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -33,11 +35,7 @@ export const LikeButton: React.FC<{ designId: string; size?: 'sm' | 'md'; classN
           navigate(href.signin());
           return;
         }
-        try {
-          db.toggleLike(designId);
-        } catch (err) {
-          toast.show({ tone: 'error', title: (err as Error).message });
-        }
+        actions.setLike(design, !liked).catch((err) => toast.show({ tone: 'error', title: (err as Error).message }));
       }}
       className={cn(
         'relative z-10 inline-flex items-center gap-1.5 rounded-md font-medium tabular-nums transition-colors duration-150',
@@ -56,13 +54,9 @@ export const LikeButton: React.FC<{ designId: string; size?: 'sm' | 'md'; classN
 };
 
 /** A design in a grid: picture, title, who shared it, likes and comments. The whole card opens it. */
-export const DesignCard: React.FC<{ design: DesignRecord; showAuthor?: boolean; /** h2 in a grid right under the page's h1, else h3. */ headingLevel?: 2 | 3 }> = ({ design, showAuthor = true, headingLevel = 3 }) => {
+export const DesignCard: React.FC<{ design: Design; showAuthor?: boolean; /** h2 in a grid right under the page's h1, else h3. */ headingLevel?: 2 | 3 }> = ({ design, showAuthor = true, headingLevel = 3 }) => {
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
-  const { author, comments, remixOf } = useDb((d) => ({
-    author: d.user(design.authorId),
-    comments: d.commentCount(design.id),
-    remixOf: design.remixOf ? d.design(design.remixOf) : null,
-  }));
+  const { author, commentCount: comments, remixOfTitle } = design;
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-lg border border-line bg-surface-raised transition-[border-color,box-shadow,translate] duration-200 ease-out hover:-translate-y-0.5 hover:border-line-strong hover:shadow-float">
       <div className="relative aspect-[4/3] bg-viewer">
@@ -81,15 +75,15 @@ export const DesignCard: React.FC<{ design: DesignRecord; showAuthor?: boolean; 
           </a>
         </Heading>
         <p className="text-xs text-ink-muted">{designMeta(design)}</p>
-        {remixOf && (
+        {remixOfTitle && (
           <p className="inline-flex items-center gap-1 text-xs text-ink-muted">
-            <Shuffle className="size-3" strokeWidth={2} /> Remix of {remixOf.title}
+            <Shuffle className="size-3" strokeWidth={2} aria-hidden="true" /> Remix of {remixOfTitle}
           </p>
         )}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
           {showAuthor ? <PersonLink user={author} muted /> : <span />}
           <div className="flex items-center gap-1 text-ink-muted">
-            {design.status === 'published' && <LikeButton designId={design.id} size="sm" />}
+            {design.status === 'published' && <LikeButton design={design} size="sm" />}
             {comments > 0 && (
               <span className="inline-flex items-center gap-1 px-1.5 text-xs tabular-nums" aria-label={`${comments} comments`}>
                 <MessageCircle className="size-3.5" strokeWidth={1.75} />

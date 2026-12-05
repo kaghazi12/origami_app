@@ -16,7 +16,7 @@ import { cn } from '../components/ui/cn';
 import { STEP_DESIGNS, difficultyLabel } from '../designs';
 import { usePrefersReducedMotion } from '../hooks';
 import { queryParam, href, navigate, usePageTitle } from '../router';
-import { db, useDb, LIMITS } from '../store';
+import { actions, getBackend, useMe, LIMITS } from '../store';
 import { theme } from '../theme';
 import { usePaperColors } from '../prefs';
 
@@ -102,18 +102,41 @@ export const LearnPage: React.FC = () => {
     }, 16);
   }, []);
 
-  // a design someone shared (#/learn?design=<id>), else the first bundled one
+  // a design someone shared (/learn?design=<id>), else the first bundled one
   const [sharedId, setSharedId] = useState<string | null>(null);
   useEffect(() => {
-    const rec = db.design(queryParam('design'));
-    if (rec && rec.kind === 'steps') {
-      setSharedId(rec.id);
-      choose(db.fileOf(rec), rec.title);
-    } else {
+    const id = queryParam('design');
+    if (!id) {
       choose(STEP_DESIGNS[0].json, STEP_DESIGNS[0].id);
+      return;
     }
+    let live = true;
+    (async () => {
+      try {
+        const backend = getBackend();
+        const rec = await backend.design(id);
+        if (!live) return;
+        if (!rec || rec.kind !== 'steps') {
+          toast.show({ tone: 'error', title: 'That design isn’t here', detail: 'It may have been deleted or unpublished. Showing a bundled design instead.' });
+          choose(STEP_DESIGNS[0].json, STEP_DESIGNS[0].id);
+          return;
+        }
+        const file = await backend.designFile(rec);
+        if (!live) return;
+        setSharedId(rec.id);
+        choose(file, rec.title);
+      } catch (e) {
+        if (!live) return;
+        toast.show({ tone: 'error', title: 'Couldn’t load that design', detail: (e as Error).message });
+        choose(STEP_DESIGNS[0].json, STEP_DESIGNS[0].id);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choose]);
-  const me = useDb((d) => d.me);
+  const me = useMe().data;
 
   // Playback. With reduced motion, jump a whole step at a time instead of easing through it.
   const last = useRef<number | null>(null);
@@ -271,12 +294,12 @@ export const LearnPage: React.FC = () => {
             className="hidden xl:inline-flex"
             title="Copy this design into your drafts to change it"
             disabled={!design}
-            onClick={() => {
+            onClick={async () => {
               if (!me) return navigate(href.signin());
               if (!design) return;
               try {
                 const copy = JSON.parse(JSON.stringify(design));
-                const rec = db.createDesign({
+                const rec = await actions.createDesign({
                   kind: 'steps',
                   title: `${design.meta.title}${bundled ? ' (remix)' : ''}`.slice(0, LIMITS.titleLength),
                   description: design.meta.description?.slice(0, LIMITS.descriptionLength),
