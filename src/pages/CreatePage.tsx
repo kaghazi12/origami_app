@@ -15,7 +15,7 @@ import { useToast } from '../components/ui/Toast';
 import { parseDesign, type OrigamiDesign } from '../engine/design';
 import { prepareFold } from '../engine/fold/prepare';
 import { db, useDb, LIMITS, StoreError, type DesignRecord } from '../store';
-import { ROUTE_HASH, href, navigate, usePageTitle } from '../router';
+import { ROUTES, href, navigate, usePageTitle } from '../router';
 
 /** Read a .json step design or a .fold crease pattern and keep it as a new draft. */
 async function importFile(file: File): Promise<DesignRecord> {
@@ -252,7 +252,7 @@ export const CreatePage: React.FC<{ id?: string }> = ({ id }) => {
       <main className="mx-auto max-w-lg px-6 py-24 text-center">
         <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Sign in to make designs</h1>
         <p className="mt-3 text-ink-muted">Your drafts are kept with your profile, so they’re there when you come back.</p>
-        <ButtonLink href={href.signin(window.location.hash)} variant="primary" className="mt-6">
+        <ButtonLink href={href.signin()} variant="primary" className="mt-6">
           Sign in
         </ButtonLink>
       </main>,
@@ -264,7 +264,7 @@ export const CreatePage: React.FC<{ id?: string }> = ({ id }) => {
       <main className="mx-auto max-w-lg px-6 py-24 text-center">
         <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">You can’t edit this design</h1>
         <p className="mt-3 text-ink-muted">It belongs to someone else, or it was deleted. Remix it from its page to make your own copy.</p>
-        <ButtonLink href={ROUTE_HASH.create} className="mt-6">
+        <ButtonLink href={ROUTES.create} className="mt-6">
           Make a design
         </ButtonLink>
       </main>,

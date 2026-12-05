@@ -8,7 +8,7 @@ import { InlineInput } from '../components/ui/Field';
 import { FoldInText } from '../components/ui/Motion';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { useDb, type DesignKind } from '../store';
-import { ROUTE_HASH, usePageTitle } from '../router';
+import { ROUTES, usePageTitle } from '../router';
 
 type Feed = 'everyone' | 'following';
 type Kind = 'all' | DesignKind;
@@ -42,7 +42,7 @@ export const ExplorePage: React.FC = () => {
             </h1>
             <p className="mt-3 max-w-lg text-ink-muted">Step-by-step models and crease patterns people have shared. Open one to fold it, like it, or remix it.</p>
           </div>
-          <ButtonLink href={ROUTE_HASH.create} variant="primary" icon={Plus}>
+          <ButtonLink href={ROUTES.create} variant="primary" icon={Plus}>
             Share a design
           </ButtonLink>
         </div>

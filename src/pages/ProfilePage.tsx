@@ -12,7 +12,7 @@ import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
 import { colorName } from '../components/ui/colorNames';
 import { db, useDb, LIMITS, PAPER_COLORS, StoreError, type User } from '../store';
-import { ROUTE_HASH, href, navigate, usePageTitle } from '../router';
+import { ROUTES, href, navigate, usePageTitle } from '../router';
 
 type Tab = 'designs' | 'drafts' | 'liked';
 
@@ -118,7 +118,7 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
         <main className="mx-auto max-w-xl px-6 py-24 text-center">
           <h1 className="font-display text-3xl font-semibold text-ink">No one is called @{handle}</h1>
           <p className="mt-3 text-ink-muted">The profile may have changed its username.</p>
-          <ButtonLink href={ROUTE_HASH.explore} className="mt-6">
+          <ButtonLink href={ROUTES.explore} className="mt-6">
             Explore designs
           </ButtonLink>
         </main>
@@ -163,7 +163,7 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
                 <Button icon={Pencil} onClick={() => setEditing(true)}>
                   Edit profile
                 </Button>
-                <ButtonLink href={ROUTE_HASH.create} variant="primary" icon={Plus}>
+                <ButtonLink href={ROUTES.create} variant="primary" icon={Plus}>
                   New design
                 </ButtonLink>
               </>
@@ -173,7 +173,7 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
                 icon={stats.isFollowing ? Check : UserPlus}
                 aria-pressed={stats.isFollowing}
                 onClick={() => {
-                  if (!me) return navigate(href.signin(window.location.hash));
+                  if (!me) return navigate(href.signin());
                   try {
                     db.toggleFollow(user.id);
                   } catch (e) {
@@ -205,7 +205,7 @@ export const ProfilePage: React.FC<{ handle: string }> = ({ handle }) => {
               {tab === 'liked' ? 'No likes yet.' : tab === 'drafts' ? 'No drafts.' : own ? 'You haven’t shared anything yet.' : 'Nothing shared yet.'}
             </p>
             {own && tab !== 'liked' && (
-              <ButtonLink href={ROUTE_HASH.create} variant="primary" icon={Plus} className="mt-5">
+              <ButtonLink href={ROUTES.create} variant="primary" icon={Plus} className="mt-5">
                 Make a design
               </ButtonLink>
             )}

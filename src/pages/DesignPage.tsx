@@ -13,7 +13,7 @@ import { TextArea } from '../components/ui/Field';
 import { CreaseThumbnail } from '../components/ui/Thumbnails';
 import { useToast } from '../components/ui/Toast';
 import { db, useDb, LIMITS, type DesignRecord } from '../store';
-import { ROUTE_HASH, absoluteLink, href, navigate, usePageTitle } from '../router';
+import { ROUTES, absoluteLink, href, navigate, usePageTitle } from '../router';
 
 /** Save a design's file to disk (.json for step designs, .fold for crease patterns). */
 export function downloadDesign(d: DesignRecord) {
@@ -128,7 +128,7 @@ const Comments: React.FC<{ design: DesignRecord }> = ({ design }) => {
         </form>
       ) : (
         <p className="mt-6 text-sm text-ink-muted">
-          <a href={href.signin(window.location.hash)} className="font-semibold text-ink underline underline-offset-2">
+          <a href={href.signin()} className="font-semibold text-ink underline underline-offset-2">
             Sign in
           </a>{' '}
           to comment.
@@ -162,7 +162,7 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
           <p className="mt-3 text-ink-muted">
             It may have been deleted or unpublished. Designs are stored in the browser they were made in, so a link from someone else’s browser won’t open here yet.
           </p>
-          <ButtonLink href={ROUTE_HASH.explore} className="mt-6">
+          <ButtonLink href={ROUTES.explore} className="mt-6">
             Explore designs
           </ButtonLink>
         </main>
@@ -250,7 +250,7 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
             <Button
               icon={Shuffle}
               onClick={() => {
-                if (!me) return navigate(href.signin(window.location.hash));
+                if (!me) return navigate(href.signin());
                 act(() => {
                   const r = db.remix(design.id);
                   toast.show({ title: 'Copied to your drafts', detail: 'Change anything; publish it when you’re ready.' });
@@ -346,7 +346,7 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
           act(() => {
             db.deleteDesign(design.id);
             toast.show({ title: 'Design deleted' });
-            navigate(me ? href.profile(me.handle) : ROUTE_HASH.explore);
+            navigate(me ? href.profile(me.handle) : ROUTES.explore);
           })
         }
       />

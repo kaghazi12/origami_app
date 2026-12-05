@@ -37,7 +37,7 @@ import { CreaseThumbnail } from '../components/ui/Thumbnails';
 import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
 import { DEFAULT_PATTERN_ID, PATTERNS, patternById } from '../designs';
-import { hashParam, href, navigate, usePageTitle } from '../router';
+import { queryParam, href, navigate, usePageTitle } from '../router';
 import { db, useDb, LIMITS } from '../store';
 
 /** A flat crease pattern for thumbnails; folded forms are unfolded first. */
@@ -210,12 +210,12 @@ export const CreasePatternPage: React.FC = () => {
 
   // the landing page's pattern strip links here with ?pattern=<id>
   const [startId] = useState(() => {
-    const id = hashParam('pattern');
+    const id = queryParam('pattern');
     return id && patternById(id) ? id : DEFAULT_PATTERN_ID;
   });
   // a crease pattern someone shared (#/crease-pattern?design=<id>), opened instead of a sample
   const [shared] = useState(() => {
-    const rec = db.design(hashParam('design'));
+    const rec = db.design(queryParam('design'));
     if (!rec || rec.kind !== 'pattern') return null;
     try {
       return { rec, prepared: prepareFold(db.fileOf(rec)) };
@@ -910,7 +910,7 @@ export const CreasePatternPage: React.FC = () => {
             className="hidden xl:inline-flex"
             title="Save this pattern to your designs and publish it"
             onClick={() => {
-              if (!me) return navigate(href.signin(window.location.hash));
+              if (!me) return navigate(href.signin());
               try {
                 const creases = currentFold.edges_assignment.filter((a) => a === 'M' || a === 'V').length;
                 const rec = db.createDesign({ kind: 'pattern', title: title.slice(0, LIMITS.titleLength), credit: entry ? 'Bundled with the app' : undefined, source: { type: 'inline', data: currentFold }, size: creases });

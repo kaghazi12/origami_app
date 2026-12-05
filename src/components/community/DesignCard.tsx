@@ -30,7 +30,7 @@ export const LikeButton: React.FC<{ designId: string; size?: 'sm' | 'md'; classN
         e.preventDefault();
         e.stopPropagation();
         if (!signedIn) {
-          navigate(href.signin(window.location.hash));
+          navigate(href.signin());
           return;
         }
         try {

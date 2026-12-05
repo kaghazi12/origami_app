@@ -15,7 +15,7 @@ import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
 import { STEP_DESIGNS, difficultyLabel } from '../designs';
 import { usePrefersReducedMotion } from '../hooks';
-import { hashParam, href, navigate, usePageTitle } from '../router';
+import { queryParam, href, navigate, usePageTitle } from '../router';
 import { db, useDb, LIMITS } from '../store';
 import { theme } from '../theme';
 import { usePaperColors } from '../prefs';
@@ -105,7 +105,7 @@ export const LearnPage: React.FC = () => {
   // a design someone shared (#/learn?design=<id>), else the first bundled one
   const [sharedId, setSharedId] = useState<string | null>(null);
   useEffect(() => {
-    const rec = db.design(hashParam('design'));
+    const rec = db.design(queryParam('design'));
     if (rec && rec.kind === 'steps') {
       setSharedId(rec.id);
       choose(db.fileOf(rec), rec.title);
@@ -272,7 +272,7 @@ export const LearnPage: React.FC = () => {
             title="Copy this design into your drafts to change it"
             disabled={!design}
             onClick={() => {
-              if (!me) return navigate(href.signin(window.location.hash));
+              if (!me) return navigate(href.signin());
               if (!design) return;
               try {
                 const copy = JSON.parse(JSON.stringify(design));

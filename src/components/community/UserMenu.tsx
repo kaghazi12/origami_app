@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LogIn, LogOut, Plus, UserRound } from 'lucide-react';
 import { db, useDb } from '../../store';
-import { ROUTE_HASH, href, navigate } from '../../router';
+import { ROUTES, href, navigate } from '../../router';
 import { buttonClasses } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { Avatar } from './People';
@@ -29,7 +29,7 @@ export const UserMenu: React.FC = () => {
 
   if (!me) {
     return (
-      <a href={href.signin(window.location.hash)} className={buttonClasses('ghost', 'md', 'px-2 text-ink sm:px-3')}>
+      <a href={href.signin()} className={buttonClasses('ghost', 'md', 'px-2 text-ink sm:px-3')}>
         {/* on the narrowest phones the top bar has room for the icon only */}
         <LogIn className="size-4 min-[400px]:hidden" strokeWidth={1.75} aria-hidden="true" />
         <span className="max-[399px]:sr-only">Sign in</span>
@@ -72,7 +72,7 @@ export const UserMenu: React.FC = () => {
             <a role="menuitem" href={href.profile(me.handle)} className={item} onClick={() => setOpen(false)}>
               <UserRound className="size-4 text-ink-muted" strokeWidth={1.75} /> Your designs and profile
             </a>
-            <a role="menuitem" href={ROUTE_HASH.create} className={item} onClick={() => setOpen(false)}>
+            <a role="menuitem" href={ROUTES.create} className={item} onClick={() => setOpen(false)}>
               <Plus className="size-4 text-ink-muted" strokeWidth={1.75} /> New design
             </a>
             <div className="my-1 h-px bg-line" />
@@ -83,7 +83,7 @@ export const UserMenu: React.FC = () => {
               onClick={() => {
                 setOpen(false);
                 db.signOut();
-                navigate(ROUTE_HASH.explore);
+                navigate(ROUTES.explore);
               }}
             >
               <LogOut className="size-4 text-ink-muted" strokeWidth={1.75} /> Sign out

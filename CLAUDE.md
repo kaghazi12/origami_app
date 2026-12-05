@@ -17,13 +17,14 @@ A web app where people watch origami designs fold in 3D, step by step, and inter
 npm run dev            # dev server on http://localhost:5173
 npm run build          # tsc + vite build (run this to typecheck the app)
 npm run test:engine    # full engine test suite (Vitest)
+npx supabase start     # local Supabase in Docker (needs Docker Desktop); prints the URL and keys for .env.local
 ```
 
 ## Layout
 
 ```
 src/
-  App.tsx                      picks the page from the URL hash (router.ts: #/, #/learn, #/crease-pattern, #/explore, #/d/<id>, #/u/<handle>, #/create[/<id>], #/signin)
+  App.tsx                      picks the page from the URL path (router.ts: /, /learn, /crease-pattern, /explore, /d/<id>, /u/<handle>, /create[/<id>], /signin; old #/… links redirect)
   index.css                    Tailwind import, design tokens (@theme), base styles
   theme.ts                     the same colours for three.js and SVG (keep in sync with index.css)
   prefs.ts                     display settings (motion, text size, high-contrast paper), set in Help (F1)
@@ -42,10 +43,13 @@ src/
     fold/                      FOLD parsing, unfolding
     mesh/  physics/            bar-and-hinge physics (runs in worker/)
 origami-fold-engine/tests/     engine tests
-docs/                          ROADMAP.md, ENGINE_AUDIT.md, screenshots
+docs/                          ROADMAP.md, BACKEND_PLAN.md, ENGINE_AUDIT.md, screenshots
+supabase/                      Supabase config (config.jsonc) and SQL migrations
 ```
 
-## Sharing (no backend yet)
+## Sharing (backend in progress: Supabase + Vercel)
+
+The plan, phases and decisions are in `docs/BACKEND_PLAN.md` (username and password sign-in with no email, path URLs, the local store kept for development and tests, local Supabase in Docker). `supabase/` holds the Supabase config and migrations; `vercel.json` serves `index.html` for every path. In-app links are plain `<a href="/…">` (or `navigate()`); `router.ts` turns their clicks into history changes, so never build `#/…` links again.
 
 Profiles, designs (drafts and published), likes, comments, follows and remixes live in this browser's localStorage, through `src/store/db.ts`. It enforces what a server would (sign in to change anything, only your own designs and comments, drafts private, size limits) and is tested in `origami-fold-engine/tests/store.test.ts`. Pages read it with `useDb((db) => …)` and change it with `db.…` calls only, so a real backend replaces `db.ts` and nothing else. A new browser is seeded (`seed.ts`) with the bundled designs under the "Origami library" account and two made-up sample people. Bundled designs are stored as references (`source: { type: 'bundled' }`), uploads and authored designs inline.
 
@@ -85,6 +89,7 @@ The rules that apply everywhere:
 
 ## Git
 
-- Main work happens on `prototype-engine`. `muhammad-ali` follows it.
+- Main work happens on `prototype-engine`. `muhammad-ali` follows it. The frontend was built on `frontend` (merged into `muhammad-ali`); the backend is being built on `backend`.
+- Never commit `.env.local` or the Supabase service-role key.
 - `test images/` is local only and must never be committed.
 - Commit or push only when asked.

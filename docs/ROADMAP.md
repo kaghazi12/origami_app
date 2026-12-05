@@ -27,7 +27,7 @@ Both share the exact folder and the layer-order solver. The old "legacy preset v
 | 3. Bake and playback | Fold once, play back smoothly | **Partly.** Playback works in two viewers. Nothing is saved or cached yet. |
 | 4. Authoring tool | Make designs without writing files | **Done (first version).** `#/create`: draw folds on the model, reverse folds, collapses (squash, petal) on the crease pattern, turn over, rotate, unfold, live 3D preview, import/export. No image tracer in the app yet. |
 | 5. Viewer interaction | Rotate, scrub, grab | **Mostly done** in Crease pattern mode. Learn mode has rotate and scrub, but no grab yet. |
-| 6. The site | Upload, feed, accounts, sharing | **Frontend done, no backend.** Explore, design pages, profiles, likes, comments, follows, remixes, drafts and publishing, all in localStorage (`src/store`). Links only work in the browser that made the design. |
+| 6. The site | Upload, feed, accounts, sharing | **Frontend done; backend in progress** (Supabase + Vercel, `docs/BACKEND_PLAN.md`). Explore, design pages, profiles, likes, comments, follows, remixes, drafts and publishing, all in localStorage (`src/store`). Links only work in the browser that made the design. |
 
 ### Known gaps
 

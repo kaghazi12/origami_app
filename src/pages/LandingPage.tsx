@@ -12,7 +12,7 @@ import { CreaseThumbnail } from '../components/ui/Thumbnails';
 import { cn } from '../components/ui/cn';
 import { PATTERNS, STEP_DESIGNS, patternById } from '../designs';
 import { usePrefersReducedMotion } from '../hooks';
-import { ROUTE_HASH, usePageTitle } from '../router';
+import { ROUTES, href, usePageTitle } from '../router';
 import { useDb } from '../store';
 import { DesignCard } from '../components/community/DesignCard';
 import { theme } from '../theme';
@@ -23,7 +23,7 @@ const HERO_RATE = 0.55;
 const HERO_HOLD_S = 2.4;
 const OUT_EASE = [0.2, 0.8, 0.2, 1] as const;
 
-const patternHref = (id: string) => `${ROUTE_HASH.creasePattern}?pattern=${encodeURIComponent(id)}`;
+const patternHref = (id: string) => href.pattern(id);
 
 /** The paper cup folding on a loop. Pauses while off-screen; shows the finished cup with reduced motion. */
 const HeroModel: React.FC = () => {
@@ -249,7 +249,7 @@ const PatternStrip: React.FC = () => {
         <h2 id="patterns" className="text-sm font-semibold text-ink">
           Crease patterns you can open right now
         </h2>
-        <a href={ROUTE_HASH.creasePattern} className="crease-link hidden text-sm font-medium text-ink-muted hover:text-ink sm:inline">
+        <a href={ROUTES.creasePattern} className="crease-link hidden text-sm font-medium text-ink-muted hover:text-ink sm:inline">
           Or bring your own .fold file
         </a>
       </div>
@@ -320,8 +320,8 @@ const CommunityStrip: React.FC = () => {
             <p className="mt-3 max-w-lg text-lg text-ink-muted">Make a design fold by fold in the editor, share it, and remix what others made.</p>
           </div>
           <div className="flex gap-2">
-            <ButtonLink href={ROUTE_HASH.explore}>Explore all</ButtonLink>
-            <ButtonLink href={ROUTE_HASH.create} variant="primary" trailingIcon={ArrowRight}>
+            <ButtonLink href={ROUTES.explore}>Explore all</ButtonLink>
+            <ButtonLink href={ROUTES.create} variant="primary" trailingIcon={ArrowRight}>
               Make a design
             </ButtonLink>
           </div>
@@ -427,10 +427,10 @@ export const LandingPage: React.FC = () => {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: 0.85, ease: OUT_EASE }}
               >
-                <ButtonLink href={ROUTE_HASH.learn} variant="primary" size="lg" trailingIcon={ArrowRight}>
+                <ButtonLink href={ROUTES.learn} variant="primary" size="lg" trailingIcon={ArrowRight}>
                   Start with the paper cup
                 </ButtonLink>
-                <ButtonLink href={ROUTE_HASH.creasePattern} variant="inverse" size="lg">
+                <ButtonLink href={ROUTES.creasePattern} variant="inverse" size="lg">
                   Open a crease pattern
                 </ButtonLink>
               </motion.div>
@@ -458,7 +458,7 @@ export const LandingPage: React.FC = () => {
                 eyebrow="For beginners"
                 title="Learn, step by step"
                 body="Each design is a list of steps with plain instructions and hints. Play it through, pause on the fold you’re stuck on, and turn the model to see it from any side."
-                href={ROUTE_HASH.learn}
+                href={ROUTES.learn}
                 cta="Open Learn"
               >
                 <StepPreview />
@@ -467,7 +467,7 @@ export const LandingPage: React.FC = () => {
                 eyebrow="For experienced folders"
                 title="Fold any crease pattern"
                 body="Open a .fold file, from a simple base to a box-pleated design, and fold it from flat to finished. Grab the paper to loosen the layers, or pin a point and make new creases yourself."
-                href={ROUTE_HASH.creasePattern}
+                href={ROUTES.creasePattern}
                 cta="Open Crease pattern"
                 delay={0.12}
               >
@@ -526,7 +526,7 @@ export const LandingPage: React.FC = () => {
               Got a square of paper? Fold along.
             </h2>
             <a
-              href={ROUTE_HASH.learn}
+              href={ROUTES.learn}
               className={cn(
                 'inline-flex h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-paper',
                 'shadow-[0_3px_0_var(--color-accent-edge)] transition-[transform,box-shadow,background-color] duration-150 ease-out',
@@ -545,10 +545,10 @@ export const LandingPage: React.FC = () => {
           <Wordmark tone="inverse" intro={false} />
           <p>The Learn designs are traditional models. Box with wing by Jason Ku.</p>
           <nav aria-label="Footer" className="flex gap-5">
-            <a href={ROUTE_HASH.learn} className="crease-link hover:text-paper">
+            <a href={ROUTES.learn} className="crease-link hover:text-paper">
               Learn
             </a>
-            <a href={ROUTE_HASH.creasePattern} className="crease-link hover:text-paper">
+            <a href={ROUTES.creasePattern} className="crease-link hover:text-paper">
               Crease pattern
             </a>
           </nav>

@@ -9,12 +9,13 @@ import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
 import { colorName } from '../components/ui/colorNames';
 import { db, useDb, LIMITS, PAPER_COLORS, StoreError } from '../store';
-import { ROUTE_HASH, hashParam, navigate, usePageTitle } from '../router';
+import { ROUTES, queryParam, navigate, usePageTitle } from '../router';
 
 /** Where to go after signing in: the page that sent you here, or Explore. */
 function next(): string {
-  const n = hashParam('next');
-  return n && n.startsWith('#/') && !n.startsWith('#/signin') ? n : ROUTE_HASH.explore;
+  const n = queryParam('next');
+  // only a path on this site (not "//other.site"), and not the sign-in page itself
+  return n && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/signin') ? n : ROUTES.explore;
 }
 
 export const SignInPage: React.FC = () => {
