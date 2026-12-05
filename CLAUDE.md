@@ -17,18 +17,19 @@ A web app where people watch origami designs fold in 3D, step by step, and inter
 npm run dev            # dev server on http://localhost:5173
 npm run build          # tsc + vite build (run this to typecheck the app)
 npm run test:engine    # full engine test suite (Vitest)
+npx supabase start     # local Supabase in Docker (needs Docker Desktop); prints the URL and keys for .env.local
 ```
 
 ## Layout
 
 ```
 src/
-  App.tsx                      picks the page from the URL hash (router.ts: #/, #/learn, #/crease-pattern, #/explore, #/d/<id>, #/u/<handle>, #/create[/<id>], #/signin)
+  App.tsx                      picks the page from the URL path (router.ts: /, /learn, /crease-pattern, /explore, /d/<id>, /u/<handle>, /create[/<id>], /signin; old #/… links redirect)
   index.css                    Tailwind import, design tokens (@theme), base styles
   theme.ts                     the same colours for three.js and SVG (keep in sync with index.css)
   prefs.ts                     display settings (motion, text size, high-contrast paper), set in Help (F1)
   pages/                       LandingPage, LearnPage, CreasePatternPage, ExplorePage, DesignPage, ProfilePage, SignInPage, CreatePage
-  store/                       the site's data (people, designs, likes, comments, follows) in localStorage; db.ts is the API
+  store/                       the site's data: backend.ts (interface), supabaseBackend.ts, localBackend.ts (+ db.ts), hooks.ts (what pages use)
   components/
     ui/                        shared kit: Button, IconButton, SegmentedControl, Scrubber, Picker, Switch, Callout, Toast, Tooltip, Thumbnails, CreaseLegend (crease notation), Motion (Reveal, FoldInText)
     shell/                     TopBar, Wordmark and HelpDialog, used on every page
@@ -42,12 +43,20 @@ src/
     fold/                      FOLD parsing, unfolding
     mesh/  physics/            bar-and-hinge physics (runs in worker/)
 origami-fold-engine/tests/     engine tests
-docs/                          ROADMAP.md, ENGINE_AUDIT.md, screenshots
+docs/                          ROADMAP.md, BACKEND_PLAN.md, DEPLOY.md, ENGINE_AUDIT.md, screenshots
+supabase/                      Supabase config (config.jsonc) and SQL migrations
 ```
 
-## Sharing (no backend yet)
+## Sharing: Supabase + Vercel
 
-Profiles, designs (drafts and published), likes, comments, follows and remixes live in this browser's localStorage, through `src/store/db.ts`. It enforces what a server would (sign in to change anything, only your own designs and comments, drafts private, size limits) and is tested in `origami-fold-engine/tests/store.test.ts`. Pages read it with `useDb((db) => …)` and change it with `db.…` calls only, so a real backend replaces `db.ts` and nothing else. A new browser is seeded (`seed.ts`) with the bundled designs under the "Origami library" account and two made-up sample people. Bundled designs are stored as references (`source: { type: 'bundled' }`), uploads and authored designs inline.
+Profiles, designs (drafts and published), likes, comments, follows and remixes go through one async interface, `Backend` (`src/store/backend.ts`), with two implementations chosen in `src/store/index.ts`:
+
+- `SupabaseBackend` when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are set (`.env.local`, or Vercel's environment). Postgres enforces the rules: row-level security, column grants and the functions in `supabase/migrations/`, tested by `supabase/tests/database/` (`npm run db:test`). Accounts are a username and password; each has a hidden `<handle>@users.origami.invalid` email that is never mailed, found at sign-in by `login_email`.
+- `LocalBackend` otherwise (or with `VITE_BACKEND=local`): this browser's localStorage through `db.ts`, with sample people and "continue as". Tested in `store.test.ts` and `backend.test.ts`.
+
+Pages never call a backend: they read with the hooks in `src/store/hooks.ts` (`useMe`, `useDesign`, `useDesigns`, `useProfile`, `useComments`, `useMyLikes`… cached by TanStack Query) and change data with `actions.…` (likes and follows update on screen at once and roll back on failure). Every read has a loading and an error state (`ui/LoadState`). A design's file loads separately (`useDesignFile` / `useLoadedDesign`); bundled designs are references (`source: { type: 'bundled' }`), server files are `{ type: 'stored' }`. Published designs keep a small SVG `thumbnail` (`community/thumbnailSvg.ts`), shown only through `<img>`.
+
+Plan and decisions: `docs/BACKEND_PLAN.md`. Deploying: `docs/DEPLOY.md`. URLs are paths (`/d/<id>`); in-app links are plain `<a href="/…">` or `navigate()`, never `#/…`.
 
 ## The two modes
 
@@ -85,6 +94,7 @@ The rules that apply everywhere:
 
 ## Git
 
-- Main work happens on `prototype-engine`. `muhammad-ali` follows it.
+- Main work happens on `prototype-engine`. `muhammad-ali` follows it. The frontend was built on `frontend` (merged into `muhammad-ali`); the backend is being built on `backend`.
+- Never commit `.env.local` or the Supabase service-role key.
 - `test images/` is local only and must never be committed.
 - Commit or push only when asked.

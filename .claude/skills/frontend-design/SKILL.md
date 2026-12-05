@@ -105,7 +105,7 @@ Build these once in `src/components/ui/` and use them in both modes. Don't resty
 
 **Field / TextArea** (`ui/Field.tsx`): label above, hint or error below, optional character count. **Dialog / ConfirmDialog** (`ui/Dialog.tsx`): every confirmation and small form; never `confirm()`.
 
-**Community pieces** (`components/community/`): `DesignCard` for every grid of designs, `Avatar` (a sheet in the person's colour with a folded corner) and `PersonLink`, `LikeButton`, `StepPlayer` for a compact step design player. Pages read data with `useDb` and change it through `db` only.
+**Community pieces** (`components/community/`): `DesignCard` for every grid of designs, `Avatar` (a sheet in the person's colour with a folded corner) and `PersonLink`, `LikeButton`, `StepPlayer` for a compact step design player. Pages read data with the hooks from `src/store` (`useDesign`, `useDesigns`, `useMe`…) and change it with `actions.…` only. Every read shows `Loading` / `CardSkeletons` while it loads and `LoadError` (with Try again) when it fails (`ui/LoadState.tsx`); buttons that save say what they're doing ("Saving…", "Publishing…") and can't be pressed twice.
 
 **Icons:** use Lucide only, at 16px in controls and 20px in empty states, always `strokeWidth={1.75}`. Never emoji (no 📍, ✋ or ✕ in labels). Use `MapPin`, `Hand` and `X` instead.
 

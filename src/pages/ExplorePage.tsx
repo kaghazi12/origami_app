@@ -7,8 +7,11 @@ import { ButtonLink } from '../components/ui/Button';
 import { InlineInput } from '../components/ui/Field';
 import { FoldInText } from '../components/ui/Motion';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
-import { useDb, type DesignKind } from '../store';
-import { ROUTE_HASH, usePageTitle } from '../router';
+import { Button } from '../components/ui/Button';
+import { CardSkeletons, LoadError } from '../components/ui/LoadState';
+import { useDesigns, useMe, type DesignKind } from '../store';
+import { useDebounced } from '../hooks';
+import { ROUTES, usePageTitle } from '../router';
 
 type Feed = 'everyone' | 'following';
 type Kind = 'all' | DesignKind;
@@ -21,15 +24,15 @@ export const ExplorePage: React.FC = () => {
   const [kind, setKind] = useState<Kind>('all');
   const [sort, setSort] = useState<Sort>('new');
   const [query, setQuery] = useState('');
-  const me = useDb((d) => d.me);
-  const designs = useDb((d) =>
-    d.designs({
-      kind: kind === 'all' ? undefined : kind,
-      sort,
-      query,
-      followedBy: feed === 'following' && me ? me.id : undefined,
-    }),
-  );
+  const me = useMe().data;
+  const words = useDebounced(query.trim());
+  const list = useDesigns({
+    kind: kind === 'all' ? undefined : kind,
+    sort,
+    query: words || undefined,
+    followedBy: feed === 'following' && me ? me.id : undefined,
+  });
+  const designs = list.items;
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -42,7 +45,7 @@ export const ExplorePage: React.FC = () => {
             </h1>
             <p className="mt-3 max-w-lg text-ink-muted">Step-by-step models and crease patterns people have shared. Open one to fold it, like it, or remix it.</p>
           </div>
-          <ButtonLink href={ROUTE_HASH.create} variant="primary" icon={Plus}>
+          <ButtonLink href={ROUTES.create} variant="primary" icon={Plus}>
             Share a design
           </ButtonLink>
         </div>
@@ -91,7 +94,13 @@ export const ExplorePage: React.FC = () => {
           </div>
         </div>
 
-        {designs.length === 0 ? (
+        {list.loading ? (
+          <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label="Loading designs">
+            <CardSkeletons count={8} />
+          </ul>
+        ) : list.error && designs.length === 0 ? (
+          <LoadError error={list.error} what="designs" onRetry={list.retry} />
+        ) : designs.length === 0 ? (
           <div className="mt-16 flex flex-col items-center rounded-lg border-2 border-dashed border-line-strong px-6 py-16 text-center">
             <p className="font-display text-xl font-semibold text-ink">
               {feed === 'following' ? 'Nothing from people you follow yet.' : 'No designs match.'}
@@ -119,6 +128,13 @@ export const ExplorePage: React.FC = () => {
               ))}
             </AnimatePresence>
           </motion.ul>
+        )}
+        {list.hasMore && (
+          <div className="mt-10 flex justify-center">
+            <Button onClick={list.loadMore} disabled={list.loadingMore}>
+              {list.loadingMore ? 'Loading…' : 'Show more designs'}
+            </Button>
+          </div>
         )}
       </main>
     </div>

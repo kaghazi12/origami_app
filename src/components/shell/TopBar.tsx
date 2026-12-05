@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Plus } from 'lucide-react';
-import { ROUTE_HASH, type Route } from '../../router';
+import { ROUTES, type Route } from '../../router';
 import { UserMenu } from '../community/UserMenu';
 import { buttonClasses } from '../ui/Button';
 import { cn } from '../ui/cn';
@@ -10,9 +10,9 @@ import { HelpButton } from './HelpDialog';
 import { focusMain } from '../../focus';
 
 const NAV: { route: Route; href: string; label: string; short?: string; hint: string }[] = [
-  { route: 'learn', href: ROUTE_HASH.learn, label: 'Learn', hint: 'Follow a design one fold at a time' },
-  { route: 'creasePattern', href: ROUTE_HASH.creasePattern, label: 'Crease pattern', short: 'Patterns', hint: 'Open and fold any .fold file' },
-  { route: 'explore', href: ROUTE_HASH.explore, label: 'Explore', hint: 'Designs people have shared' },
+  { route: 'learn', href: ROUTES.learn, label: 'Learn', hint: 'Follow a design one fold at a time' },
+  { route: 'creasePattern', href: ROUTES.creasePattern, label: 'Crease pattern', short: 'Patterns', hint: 'Open and fold any .fold file' },
+  { route: 'explore', href: ROUTES.explore, label: 'Explore', hint: 'Designs people have shared' },
 ];
 
 interface TopBarProps {
@@ -41,7 +41,7 @@ export const TopBar: React.FC<TopBarProps> = ({ route, children, className }) =>
       Skip to content
     </button>
     <a
-      href={ROUTE_HASH.home}
+      href={ROUTES.home}
       className="flex h-12 items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
       aria-label="Origami home"
     >
@@ -89,7 +89,7 @@ export const TopBar: React.FC<TopBarProps> = ({ route, children, className }) =>
     )}
     <div className={cn('ml-auto flex items-center gap-1 sm:gap-2', !!children && 'md:-ml-4')}>
       {route !== 'create' && (
-        <a href={ROUTE_HASH.create} className={buttonClasses('ghost', 'md', 'text-ink max-md:hidden')} title="Make a step-by-step design">
+        <a href={ROUTES.create} className={buttonClasses('ghost', 'md', 'text-ink max-md:hidden')} title="Make a step-by-step design">
           <Plus className="size-4" strokeWidth={1.75} />
           Create
         </a>

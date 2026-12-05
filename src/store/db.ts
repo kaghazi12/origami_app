@@ -3,7 +3,7 @@
  *
  * Every page talks to the site through this class, so a real server can replace it later: the
  * method names are the API. It is synchronous (localStorage is), saves after every change, tells
- * subscribers (React re-renders through useDb), and follows changes made in other tabs.
+ * subscribers (LocalBackend tells the query cache to refresh), and follows changes made in other tabs.
  *
  * Rules it enforces, as a server would: you must be signed in to make or change anything, you can
  * only change or delete your own designs, comments and profile, drafts are visible only to their
@@ -268,7 +268,9 @@ export class Db {
 
   /** The file of a design (resolving bundled ones). */
   fileOf(d: DesignRecord): unknown {
-    return d.source.type === 'inline' ? d.source.data : this.opts.resolveBundled?.(d.source.id) ?? null;
+    if (d.source.type === 'inline') return d.source.data;
+    if (d.source.type === 'bundled') return this.opts.resolveBundled?.(d.source.id) ?? null;
+    return null;
   }
 
   designs(q: DesignQuery = {}): DesignRecord[] {
@@ -525,6 +527,11 @@ export class Db {
       : [...this.state.follows, { followerId: me.id, followeeId: userId, createdAt: this.now() }];
     this.commit({ ...this.state, follows });
     return !has;
+  }
+
+  /** Ids of the people this person follows. */
+  followingIds(userId: string): string[] {
+    return this.state.follows.filter((f) => f.followerId === userId).map((f) => f.followeeId);
   }
 
   followerCount(userId: string): number {

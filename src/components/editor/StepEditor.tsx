@@ -27,7 +27,8 @@ import {
   X,
 } from 'lucide-react';
 import type { CreaseFold, CollapseCrease, DesignAction, DesignStep, LayerSelector, OrigamiDesign, Vec2 } from '../../engine/design';
-import { db, LIMITS, type DesignRecord } from '../../store';
+import { actions, LIMITS, type DesignPatch, type DesignRecord } from '../../store';
+import { makeThumbnail } from '../community/thumbnailSvg';
 import { href, navigate } from '../../router';
 import { difficultyLabel } from '../../designs';
 import { outlineOf } from '../community/designFiles';
@@ -199,34 +200,66 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
   const draftError = preview?.error && preview.error.step === cursor.index ? preview.error.message : null;
 
   // ---------------------------------------------------------------- saving
+  // Saves half a second after the last change. A save still waiting when the editor closes is sent
+  // right away, the browser asks before closing the tab while one is pending, and an older save
+  // finishing late never marks a newer change as saved.
+  const payload = (d: OrigamiDesign): DesignPatch => ({
+    title: d.meta.title || 'Untitled design',
+    description: d.meta.description ?? '',
+    credit: d.meta.author,
+    difficulty: d.meta.difficulty,
+    tags: d.meta.tags ?? [],
+    source: { type: 'inline', data: d },
+    size: d.steps.length,
+    front: d.paper.front,
+    back: d.paper.back,
+  });
+  const pending = useRef<DesignPatch | null>(null);
+  const inFlight = useRef(0);
+  const saveSeq = useRef(0);
+  const flush = useRef<() => Promise<void>>(async () => {});
+  flush.current = async () => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    const seq = ++saveSeq.current;
+    inFlight.current++;
+    setSave('saving');
+    try {
+      await actions.updateDesign(record.id, p);
+      if (seq === saveSeq.current) setSave('saved');
+    } catch (e) {
+      if (seq === saveSeq.current) {
+        setSave('error');
+        pending.current = pending.current ?? p; // try again with the next change
+        toast.show({ tone: 'error', title: 'Couldn’t save', detail: (e as Error).message });
+      }
+    } finally {
+      inFlight.current--;
+    }
+  };
   const firstSave = useRef(true);
   useEffect(() => {
     if (firstSave.current) {
       firstSave.current = false;
       return;
     }
+    pending.current = payload(doc);
     setSave('saving');
-    const t = window.setTimeout(() => {
-      try {
-        db.updateDesign(record.id, {
-          title: doc.meta.title || 'Untitled design',
-          description: doc.meta.description ?? '',
-          credit: doc.meta.author,
-          difficulty: doc.meta.difficulty,
-          tags: doc.meta.tags ?? [],
-          source: { type: 'inline', data: doc },
-          size: doc.steps.length,
-          front: doc.paper.front,
-          back: doc.paper.back,
-        });
-        setSave('saved');
-      } catch (e) {
-        setSave('error');
-        toast.show({ tone: 'error', title: 'Couldn’t save', detail: (e as Error).message });
-      }
-    }, 500);
+    const t = window.setTimeout(() => void flush.current(), 500);
     return () => window.clearTimeout(t);
-  }, [doc, record.id, toast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc]);
+  useEffect(() => {
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      if (pending.current || inFlight.current) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload);
+      void flush.current();
+    };
+  }, []);
 
   // ---------------------------------------------------------------- drafting
   const resetDraft = useCallback(() => {
@@ -334,17 +367,23 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const publish = () => {
+  const [publishing, setPublishing] = useState(false);
+  const publish = async () => {
     if (!doc.meta.title.trim()) return toast.show({ tone: 'error', title: 'Give the design a title first' });
     if (!doc.steps.length) return toast.show({ tone: 'error', title: 'Add at least one step first' });
     if (full.error) return toast.show({ tone: 'error', title: `Step ${full.error.step + 1} can’t be folded`, detail: 'Fix or delete it, then publish.' });
+    setPublishing(true);
     try {
-      db.updateDesign(record.id, { title: doc.meta.title, source: { type: 'inline', data: doc }, size: doc.steps.length, front: doc.paper.front, back: doc.paper.back, description: doc.meta.description ?? '', difficulty: doc.meta.difficulty, tags: doc.meta.tags ?? [], credit: doc.meta.author });
-      db.publish(record.id);
+      pending.current = null;
+      await actions.updateDesign(record.id, payload(doc));
+      const thumbnail = makeThumbnail({ ...record, front: doc.paper.front, back: doc.paper.back }, { kind: 'steps', compiled: full, error: null, file: doc });
+      await actions.publish(record.id, thumbnail);
       toast.show({ title: 'Published', detail: 'It’s in Explore and on your profile.' });
       navigate(href.design(record.id));
     } catch (e) {
       toast.show({ tone: 'error', title: (e as Error).message });
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -379,7 +418,6 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
     ready: 'Check the 3D preview, adjust the options, then add the step (Enter).',
   };
   const published = record.status === 'published';
-  const publishedRecord = db.design(record.id);
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -525,13 +563,13 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
           <Button icon={Download} size="sm" onClick={exportJson}>
             Download .json
           </Button>
-          {published && publishedRecord ? (
+          {published ? (
             <Button size="sm" className="ml-auto" onClick={() => navigate(href.design(record.id))}>
               View page
             </Button>
           ) : (
-            <Button variant="primary" size="sm" icon={Upload} className="ml-auto" onClick={publish}>
-              Publish
+            <Button variant="primary" size="sm" icon={Upload} className="ml-auto" onClick={() => void publish()} disabled={publishing}>
+              {publishing ? 'Publishing…' : 'Publish'}
             </Button>
           )}
         </div>

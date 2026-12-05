@@ -37,8 +37,10 @@ import { CreaseThumbnail } from '../components/ui/Thumbnails';
 import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
 import { DEFAULT_PATTERN_ID, PATTERNS, patternById } from '../designs';
-import { hashParam, href, navigate, usePageTitle } from '../router';
-import { db, useDb, LIMITS } from '../store';
+import { queryParam, href, navigate, usePageTitle } from '../router';
+import { actions, getBackend, useMe, LIMITS, type Design } from '../store';
+import { Loading } from '../components/ui/LoadState';
+import type { PreparedFold } from '../engine/fold/prepare';
 
 /** A flat crease pattern for thumbnails; folded forms are unfolded first. */
 function flatPattern(fold: FoldFormat | null): FoldFormat | null {
@@ -183,7 +185,51 @@ const FileCheck: React.FC<{
   );
 };
 
+type Shared = { rec: Design; prepared: PreparedFold };
+
+/**
+ * A crease pattern someone shared (/crease-pattern?design=<id>) is fetched first, then the page
+ * opens with it; any other visit opens straight away.
+ */
 export const CreasePatternPage: React.FC = () => {
+  const toast = useToast();
+  const [id] = useState(() => queryParam('design'));
+  const [loaded, setLoaded] = useState<{ shared: Shared | null } | null>(id ? null : { shared: null });
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    (async () => {
+      let shared: Shared | null = null;
+      try {
+        const backend = getBackend();
+        const rec = await backend.design(id);
+        if (rec && rec.kind === 'pattern') shared = { rec, prepared: prepareFold(await backend.designFile(rec)) };
+        else toast.show({ tone: 'error', title: 'That design isn’t here', detail: 'It may have been deleted or unpublished. Showing a sample instead.' });
+      } catch (e) {
+        toast.show({ tone: 'error', title: 'Couldn’t open that design', detail: (e as Error).message });
+      }
+      if (live) setLoaded({ shared });
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  if (!loaded) {
+    return (
+      <div className="flex h-dvh flex-col bg-canvas">
+        <TopBar route="creasePattern" />
+        <main className="flex flex-1 items-center justify-center bg-viewer">
+          <h1 className="sr-only">Crease pattern</h1>
+          <Loading label="Opening the design…" />
+        </main>
+      </div>
+    );
+  }
+  return <CreasePatternView shared={loaded.shared} />;
+};
+
+const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
   const toast = useToast();
   const prof = getOrigamiProfiling();
   if (prof) {
@@ -210,18 +256,8 @@ export const CreasePatternPage: React.FC = () => {
 
   // the landing page's pattern strip links here with ?pattern=<id>
   const [startId] = useState(() => {
-    const id = hashParam('pattern');
+    const id = queryParam('pattern');
     return id && patternById(id) ? id : DEFAULT_PATTERN_ID;
-  });
-  // a crease pattern someone shared (#/crease-pattern?design=<id>), opened instead of a sample
-  const [shared] = useState(() => {
-    const rec = db.design(hashParam('design'));
-    if (!rec || rec.kind !== 'pattern') return null;
-    try {
-      return { rec, prepared: prepareFold(db.fileOf(rec)) };
-    } catch {
-      return null;
-    }
   });
   const [selectedSampleId, setSelectedSampleId] = useState<string>(shared ? 'custom' : startId);
   const [initial] = useState(() => shared?.prepared ?? prepareFold(patternById(startId)!.create()));
@@ -232,7 +268,7 @@ export const CreasePatternPage: React.FC = () => {
   const [fileName, setFileName] = useState<string | null>(shared?.rec.title ?? null);
   /** The open pattern is a shared design (its page exists), until another one is opened. */
   const [sharedId, setSharedId] = useState<string | null>(shared?.rec.id ?? null);
-  const me = useDb((d) => d.me);
+  const me = useMe().data;
   const [folding, setFolding] = useState(true);
   const [dragOver, setDragOver] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
@@ -909,11 +945,11 @@ export const CreasePatternPage: React.FC = () => {
             icon={Share2}
             className="hidden xl:inline-flex"
             title="Save this pattern to your designs and publish it"
-            onClick={() => {
-              if (!me) return navigate(href.signin(window.location.hash));
+            onClick={async () => {
+              if (!me) return navigate(href.signin());
               try {
                 const creases = currentFold.edges_assignment.filter((a) => a === 'M' || a === 'V').length;
-                const rec = db.createDesign({ kind: 'pattern', title: title.slice(0, LIMITS.titleLength), credit: entry ? 'Bundled with the app' : undefined, source: { type: 'inline', data: currentFold }, size: creases });
+                const rec = await actions.createDesign({ kind: 'pattern', title: title.slice(0, LIMITS.titleLength), credit: entry ? 'Bundled with the app' : undefined, source: { type: 'inline', data: currentFold }, size: creases });
                 navigate(href.edit(rec.id));
               } catch (err) {
                 toast.show({ tone: 'error', title: 'Couldn’t save the pattern', detail: (err as Error).message });

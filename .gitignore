@@ -3,3 +3,11 @@ dist/
 origami-fold-engine/node_modules/
 .DS_Store
 *.log
+
+# local secrets (Supabase keys live in .env.local; only VITE_ values reach the browser)
+.env
+.env.local
+.env.*.local
+.vercel
+supabase/.temp/
+supabase/.branches/

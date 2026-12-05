@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { FileUp, FolderOpen, ListOrdered, Upload } from 'lucide-react';
 import { TopBar } from '../components/shell/TopBar';
 import { StepEditor } from '../components/editor/StepEditor';
 import { blankDesign } from '../components/editor/actions';
 import { DesignCard } from '../components/community/DesignCard';
-import { loadDesign } from '../components/community/designFiles';
+import { useLoadedDesign } from '../components/community/designFiles';
+import { makeThumbnail } from '../components/community/thumbnailSvg';
+import { CardSkeletons, LoadError, Loading } from '../components/ui/LoadState';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Callout } from '../components/ui/Callout';
 import { TextArea, TextField } from '../components/ui/Field';
@@ -14,11 +16,11 @@ import { CreaseThumbnail } from '../components/ui/Thumbnails';
 import { useToast } from '../components/ui/Toast';
 import { parseDesign, type OrigamiDesign } from '../engine/design';
 import { prepareFold } from '../engine/fold/prepare';
-import { db, useDb, LIMITS, StoreError, type DesignRecord } from '../store';
-import { ROUTE_HASH, href, navigate, usePageTitle } from '../router';
+import { actions, useDesign, useDesignFile, useDesigns, useMe, LIMITS, StoreError, type Design, type DesignRecord, type User } from '../store';
+import { ROUTES, href, navigate, usePageTitle } from '../router';
 
 /** Read a .json step design or a .fold crease pattern and keep it as a new draft. */
-async function importFile(file: File): Promise<DesignRecord> {
+async function importFile(file: File): Promise<Design> {
   if (file.size > LIMITS.designBytes) throw new StoreError(`This file is ${Math.round(file.size / 1000)} KB; designs can be at most ${LIMITS.designBytes / 1000} KB here.`);
   let json: unknown;
   try {
@@ -38,7 +40,7 @@ async function importFile(file: File): Promise<DesignRecord> {
     } catch (e) {
       throw new StoreError(`${file.name} can’t be opened as a crease pattern: ${(e as Error).message}`);
     }
-    return db.createDesign({ kind: 'pattern', title: title.slice(0, LIMITS.titleLength), source: { type: 'inline', data: json }, size: creases });
+    return actions.createDesign({ kind: 'pattern', title: title.slice(0, LIMITS.titleLength), source: { type: 'inline', data: json }, size: creases });
   }
   let design: OrigamiDesign;
   try {
@@ -46,7 +48,7 @@ async function importFile(file: File): Promise<DesignRecord> {
   } catch (e) {
     throw new StoreError(`${file.name} isn’t a step design: ${(e as Error).message}`);
   }
-  return db.createDesign({
+  return actions.createDesign({
     kind: 'steps',
     title: (design.meta.title || base).slice(0, LIMITS.titleLength),
     description: design.meta.description?.slice(0, LIMITS.descriptionLength),
@@ -61,12 +63,13 @@ async function importFile(file: File): Promise<DesignRecord> {
 }
 
 /** What to make: a new step-by-step design, or a file to upload. Plus your drafts. */
-const Start: React.FC = () => {
+const Start: React.FC<{ me: User }> = ({ me }) => {
   const toast = useToast();
-  const me = useDb((d) => d.me)!;
-  const drafts = useDb((d) => d.designs({ authorId: me.id, includeDrafts: true }).filter((x) => x.status === 'draft'));
+  const draftList = useDesigns({ authorId: me.id, draftsOnly: true }, { limit: 12 });
+  const drafts = draftList.items;
   const input = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const fromFile = async (f: File | undefined) => {
     if (!f) return;
@@ -89,13 +92,18 @@ const Start: React.FC = () => {
         <Reveal delay={0.05}>
           <button
             type="button"
-            onClick={() => {
+            disabled={busy}
+            aria-busy={busy}
+            onClick={async () => {
+              setBusy(true);
               try {
-                const rec = db.createDesign({ kind: 'steps', title: 'Untitled design', source: { type: 'inline', data: null }, size: 0 });
-                db.updateDesign(rec.id, { source: { type: 'inline', data: blankDesign(rec.id) } });
+                const rec = await actions.createDesign({ kind: 'steps', title: 'Untitled design', source: { type: 'inline', data: blankDesign('new') }, size: 0 });
+                await actions.updateDesign(rec.id, { source: { type: 'inline', data: blankDesign(rec.id) } });
                 navigate(href.edit(rec.id));
               } catch (e) {
-                toast.show({ tone: 'error', title: (e as Error).message });
+                toast.show({ tone: 'error', title: 'Couldn’t start a design', detail: (e as Error).message });
+              } finally {
+                setBusy(false);
               }
             }}
             className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-surface-raised p-7 text-left transition-[border-color,box-shadow,translate] duration-200 hover:-translate-y-1 hover:border-line-strong hover:shadow-float focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
@@ -126,6 +134,12 @@ const Start: React.FC = () => {
         </Reveal>
       </div>
 
+      {draftList.loading && (
+        <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" aria-label="Loading your drafts">
+          <CardSkeletons count={4} />
+        </ul>
+      )}
+      {draftList.error && <LoadError error={draftList.error} what="your drafts" onRetry={draftList.retry} />}
       {drafts.length > 0 && (
         <section className="mt-14" aria-labelledby="drafts">
           <h2 id="drafts" className="font-display text-2xl font-semibold tracking-tight text-ink">
@@ -147,7 +161,9 @@ const Start: React.FC = () => {
 /** A crease pattern you uploaded: its words, its file check, and publishing. */
 const PatternEditor: React.FC<{ record: DesignRecord }> = ({ record }) => {
   const toast = useToast();
-  const loaded = useMemo(() => loadDesign(record), [record]);
+  const file = useLoadedDesign(record);
+  const loaded = file.loaded;
+  const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState(record.title);
   const [description, setDescription] = useState(record.description);
   const [credit, setCredit] = useState(record.credit ?? '');
@@ -156,28 +172,34 @@ const PatternEditor: React.FC<{ record: DesignRecord }> = ({ record }) => {
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     const t = window.setTimeout(() => {
-      try {
-        db.updateDesign(record.id, {
+      actions
+        .updateDesign(record.id, {
           title: title || 'Untitled pattern',
           description,
           credit: credit.trim() || undefined,
           tags: tags.split(',').map((x) => x.trim()).filter(Boolean).slice(0, LIMITS.tags),
-        });
-      } catch (e) {
-        toast.show({ tone: 'error', title: (e as Error).message });
-      }
+        })
+        .catch((e) => toast.show({ tone: 'error', title: 'Couldn’t save', detail: (e as Error).message }));
     }, 500);
     return () => window.clearTimeout(t);
   }, [title, description, credit, tags, record.id, toast]);
 
-  const fold = loaded.kind === 'pattern' ? loaded.fold : null;
-  const report = loaded.kind === 'pattern' ? loaded.report : null;
+  const fold = loaded?.kind === 'pattern' ? loaded.fold : null;
+  const report = loaded?.kind === 'pattern' ? loaded.report : null;
   const problems = report?.issues.filter((i) => i.kind === 'impossible') ?? [];
 
   return (
     <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-10 px-6 pb-24 pt-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex aspect-square items-center justify-center rounded-lg bg-viewer p-8">
-        {fold ? <CreaseThumbnail fold={fold} className="size-full" title="Crease pattern" /> : <Callout tone="danger" title="This file can’t be opened">{loaded.error}</Callout>}
+        {fold ? (
+          <CreaseThumbnail fold={fold} className="size-full" title="Crease pattern" />
+        ) : file.error ? (
+          <LoadError error={file.error} what="the file" onRetry={file.retry} />
+        ) : !loaded ? (
+          <Loading label="Opening the file…" />
+        ) : (
+          <Callout tone="danger" title="This file can’t be opened">{loaded.error}</Callout>
+        )}
       </motion.div>
       <motion.div initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.06 }} className="space-y-5">
         <p className="text-sm text-ink-muted">Crease pattern · {record.size.toLocaleString()} creases · {record.status === 'draft' ? 'draft' : 'published'}</p>
@@ -202,19 +224,22 @@ const PatternEditor: React.FC<{ record: DesignRecord }> = ({ record }) => {
             <Button
               variant="primary"
               icon={Upload}
-              disabled={!fold}
-              onClick={() => {
+              disabled={!fold || busy}
+              onClick={async () => {
+                setBusy(true);
                 try {
-                  db.updateDesign(record.id, { title: title || 'Untitled pattern', description, credit: credit.trim() || undefined });
-                  db.publish(record.id);
+                  await actions.updateDesign(record.id, { title: title || 'Untitled pattern', description, credit: credit.trim() || undefined });
+                  await actions.publish(record.id, makeThumbnail(record, loaded));
                   toast.show({ title: 'Published', detail: 'It’s in Explore and on your profile.' });
                   navigate(href.design(record.id));
                 } catch (e) {
                   toast.show({ tone: 'error', title: (e as Error).message });
+                } finally {
+                  setBusy(false);
                 }
               }}
             >
-              Publish
+              {busy ? 'Publishing…' : 'Publish'}
             </Button>
           )}
         </div>
@@ -224,21 +249,25 @@ const PatternEditor: React.FC<{ record: DesignRecord }> = ({ record }) => {
 };
 
 export const CreatePage: React.FC<{ id?: string }> = ({ id }) => {
-  const me = useDb((d) => d.me);
-  const record = useDb((d) => (id ? d.design(id) : null));
+  const meQuery = useMe();
+  const me = meQuery.data ?? null;
+  const query = useDesign(id);
+  const record = query.data ?? null;
+  const file = useDesignFile(record?.kind === 'steps' ? record : null);
   usePageTitle(record ? `Editing ${record.title}` : 'Create');
 
-  const initial = useMemo(() => {
-    if (!record || record.kind !== 'steps') return null;
+  // The editor gets the document once per design and owns it after that: later saves (which
+  // refetch the record and its file) must not reset it.
+  const [initial, setInitial] = useState<{ id: string; design: OrigamiDesign | null; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!record || record.kind !== 'steps' || file.data === undefined || initial?.id === record.id) return;
     try {
-      const data = db.fileOf(record);
-      return { design: data ? parseDesign(data) : blankDesign(record.id, record.title), error: null as string | null };
+      const data = file.data;
+      setInitial({ id: record.id, design: data ? parseDesign(data) : blankDesign(record.id, record.title), error: null });
     } catch (e) {
-      return { design: null, error: (e as Error).message };
+      setInitial({ id: record.id, design: null, error: (e as Error).message });
     }
-    // only when opening a different design: the editor owns the document after that
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [record?.id]);
+  }, [record, file.data, initial?.id]);
 
   const shell = (children: React.ReactNode, full = false) => (
     <div className={full ? 'flex h-dvh flex-col overflow-hidden bg-canvas' : 'min-h-dvh bg-canvas'}>
@@ -247,35 +276,39 @@ export const CreatePage: React.FC<{ id?: string }> = ({ id }) => {
     </div>
   );
 
+  if (meQuery.isPending || (id && query.isPending)) return shell(<Loading label="Loading…" />);
+  if (query.error) return shell(<LoadError error={query.error} what="this design" onRetry={() => void query.refetch()} />);
   if (!me) {
     return shell(
       <main className="mx-auto max-w-lg px-6 py-24 text-center">
         <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Sign in to make designs</h1>
         <p className="mt-3 text-ink-muted">Your drafts are kept with your profile, so they’re there when you come back.</p>
-        <ButtonLink href={href.signin(window.location.hash)} variant="primary" className="mt-6">
+        <ButtonLink href={href.signin()} variant="primary" className="mt-6">
           Sign in
         </ButtonLink>
       </main>,
     );
   }
-  if (!id) return shell(<Start />);
+  if (!id) return shell(<Start me={me} />);
   if (!record || record.authorId !== me.id) {
     return shell(
       <main className="mx-auto max-w-lg px-6 py-24 text-center">
         <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">You can’t edit this design</h1>
         <p className="mt-3 text-ink-muted">It belongs to someone else, or it was deleted. Remix it from its page to make your own copy.</p>
-        <ButtonLink href={ROUTE_HASH.create} className="mt-6">
+        <ButtonLink href={ROUTES.create} className="mt-6">
           Make a design
         </ButtonLink>
       </main>,
     );
   }
   if (record.kind === 'pattern') return shell(<PatternEditor record={record} />);
-  if (!initial?.design) {
+  if (file.error && initial?.id !== record.id) return shell(<LoadError error={file.error} what="the design’s file" onRetry={() => void file.refetch()} />);
+  if (initial?.id !== record.id) return shell(<Loading label="Opening the design…" />);
+  if (!initial.design) {
     return shell(
       <main className="mx-auto max-w-lg px-6 py-24">
         <Callout tone="danger" title="This design’s file can’t be opened">
-          {initial?.error}
+          {initial.error}
         </Callout>
       </main>,
     );

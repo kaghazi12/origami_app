@@ -1,23 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, EyeOff, FolderOpen, Link2, Pencil, Send, Shuffle, Trash2, Upload } from 'lucide-react';
 import { TopBar } from '../components/shell/TopBar';
 import { StepPlayer } from '../components/community/StepPlayer';
 import { DesignCard, LikeButton, designMeta } from '../components/community/DesignCard';
 import { Avatar, PersonLink, timeAgo } from '../components/community/People';
-import { loadDesign } from '../components/community/designFiles';
+import { useLoadedDesign } from '../components/community/designFiles';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Callout } from '../components/ui/Callout';
 import { ConfirmDialog } from '../components/ui/Dialog';
 import { TextArea } from '../components/ui/Field';
 import { CreaseThumbnail } from '../components/ui/Thumbnails';
 import { useToast } from '../components/ui/Toast';
-import { db, useDb, LIMITS, type DesignRecord } from '../store';
-import { ROUTE_HASH, absoluteLink, href, navigate, usePageTitle } from '../router';
+import { LoadError, Loading } from '../components/ui/LoadState';
+import { actions, getBackend, useComments, useDesign, useDesigns, useMe, LIMITS, type Design, type DesignRecord } from '../store';
+import { ROUTES, absoluteLink, href, navigate, usePageTitle } from '../router';
+import { makeThumbnail } from '../components/community/thumbnailSvg';
 
 /** Save a design's file to disk (.json for step designs, .fold for crease patterns). */
-export function downloadDesign(d: DesignRecord) {
-  const data = db.fileOf(d);
+export async function downloadDesign(d: DesignRecord) {
+  const data = await getBackend().designFile(d);
   const name = `${d.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'design'}.${d.kind === 'steps' ? 'json' : 'fold'}`;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -29,27 +31,35 @@ export function downloadDesign(d: DesignRecord) {
 
 const Comments: React.FC<{ design: DesignRecord }> = ({ design }) => {
   const toast = useToast();
-  const { comments, me } = useDb((d) => ({ comments: d.comments(design.id), me: d.me }));
-  const users = useDb((d) => d);
+  const me = useMe().data;
+  const list = useComments(design.id);
+  const comments = list.data ?? [];
   const [text, setText] = useState('');
-  const post = (e: React.FormEvent) => {
+  const [posting, setPosting] = useState(false);
+  const post = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPosting(true);
     try {
-      db.addComment(design.id, text);
+      await actions.addComment(design.id, text);
       setText('');
     } catch (err) {
       toast.show({ tone: 'error', title: (err as Error).message });
+    } finally {
+      setPosting(false);
     }
   };
+  const fail = (err: unknown) => toast.show({ tone: 'error', title: (err as Error).message });
   return (
     <section aria-labelledby="comments" className="mt-12">
       <h2 id="comments" className="font-display text-2xl font-semibold tracking-tight text-ink">
         Comments <span className="text-ink-faint">{comments.length ? <><span className="sr-only">(</span>{comments.length}<span className="sr-only">)</span></> : ''}</span>
       </h2>
+      {list.isPending && <Loading label="Loading comments…" className="py-6 text-left" />}
+      {list.error && <LoadError error={list.error} what="comments" onRetry={() => void list.refetch()} className="py-4" />}
       <ul className="mt-6 space-y-5">
         <AnimatePresence initial={false}>
           {comments.map((c) => {
-            const author = users.user(c.authorId);
+            const author = c.author;
             const canDelete = !!me && (c.authorId === me.id || design.authorId === me.id);
             return (
               <motion.li
@@ -77,28 +87,17 @@ const Comments: React.FC<{ design: DesignRecord }> = ({ design }) => {
                       <button
                         type="button"
                         aria-label={author?.id === me?.id ? 'Delete your comment' : `Delete ${author?.name ?? 'this'}’s comment`}
-                        onClick={() => {
-                          try {
-                            const gone = db.deleteComment(c.id);
-                            if (gone) {
+                        onClick={() =>
+                          actions
+                            .deleteComment(design.id, c.id)
+                            .then(() =>
                               toast.show({
                                 title: 'Comment deleted',
-                                action: {
-                                  label: 'Undo',
-                                  onClick: () => {
-                                    try {
-                                      db.restoreComment(gone);
-                                    } catch (err) {
-                                      toast.show({ tone: 'error', title: (err as Error).message });
-                                    }
-                                  },
-                                },
-                              });
-                            }
-                          } catch (err) {
-                            toast.show({ tone: 'error', title: (err as Error).message });
-                          }
-                        }}
+                                action: { label: 'Undo', onClick: () => void actions.restoreComment(design.id, c.id).catch(fail) },
+                              }),
+                            )
+                            .catch(fail)
+                        }
                         className="-my-1 ml-auto rounded-sm px-1 py-1 text-xs text-ink-faint transition-opacity hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
                       >
                         Delete
@@ -115,20 +114,20 @@ const Comments: React.FC<{ design: DesignRecord }> = ({ design }) => {
       {design.status !== 'published' ? (
         <p className="mt-6 text-sm text-ink-muted">Comments open once the design is published.</p>
       ) : me ? (
-        <form onSubmit={post} className="mt-6 flex gap-3">
+        <form onSubmit={(e) => void post(e)} className="mt-6 flex gap-3">
           <Avatar user={me} size="sm" />
           <div className="flex-1 space-y-2">
             <TextArea label="Add a comment" value={text} onChange={(e) => setText(e.target.value)} maxCount={LIMITS.commentLength} rows={2} placeholder="Tips, questions, or what you made with it" />
             <div className="flex justify-end">
-              <Button type="submit" variant="primary" size="sm" icon={Send} disabled={!text.trim()}>
-                Post
+              <Button type="submit" variant="primary" size="sm" icon={Send} disabled={!text.trim() || posting}>
+                {posting ? 'Posting…' : 'Post'}
               </Button>
             </div>
           </div>
         </form>
       ) : (
         <p className="mt-6 text-sm text-ink-muted">
-          <a href={href.signin(window.location.hash)} className="font-semibold text-ink underline underline-offset-2">
+          <a href={href.signin()} className="font-semibold text-ink underline underline-offset-2">
             Sign in
           </a>{' '}
           to comment.
@@ -140,29 +139,41 @@ const Comments: React.FC<{ design: DesignRecord }> = ({ design }) => {
 
 export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
   const toast = useToast();
-  const design = useDb((d) => d.design(id));
-  const { author, me, remixOf, remixes } = useDb((d) => ({
-    author: design ? d.user(design.authorId) : null,
-    me: d.me,
-    remixOf: design?.remixOf ? d.design(design.remixOf) : null,
-    remixes: design ? d.remixesOf(design.id) : [],
-  }));
-  const remixOfAuthor = useDb((d) => (remixOf ? d.user(remixOf.authorId) : null));
-  const loaded = useMemo(() => (design ? loadDesign(design) : null), [design]);
+  const query = useDesign(id);
+  const design: Design | null = query.data ?? null;
+  const me = useMe().data ?? null;
+  const author = design?.author ?? null;
+  const remixOf = useDesign(design?.remixOf).data ?? null;
+  const remixes = useDesigns({ remixOf: id }, { limit: 8, enabled: !!design }).items;
+  const file = useLoadedDesign(design);
+  const loaded = file.loaded;
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
   usePageTitle(design?.title ?? 'Design');
   const own = !!me && !!design && me.id === design.authorId;
 
-  if (!design || !loaded) {
+  if (query.isPending || query.error) {
+    return (
+      <div className="min-h-dvh bg-canvas">
+        <TopBar route="design" className="sticky top-0 z-40" />
+        <main>
+          <h1 className="sr-only">Design</h1>
+          {query.error ? <LoadError error={query.error} what="this design" onRetry={() => void query.refetch()} /> : <Loading label="Loading design…" />}
+        </main>
+      </div>
+    );
+  }
+
+  if (!design) {
     return (
       <div className="min-h-dvh bg-canvas">
         <TopBar route="design" className="sticky top-0 z-40" />
         <main className="mx-auto max-w-xl px-6 py-24 text-center">
           <h1 className="font-display text-3xl font-semibold text-ink">This design isn’t here</h1>
           <p className="mt-3 text-ink-muted">
-            It may have been deleted or unpublished. Designs are stored in the browser they were made in, so a link from someone else’s browser won’t open here yet.
+            It may have been deleted or unpublished.{getBackend().kind === 'local' ? ' Designs are stored in the browser they were made in, so a link from someone else’s browser won’t open here.' : ''}
           </p>
-          <ButtonLink href={ROUTE_HASH.explore} className="mt-6">
+          <ButtonLink href={ROUTES.explore} className="mt-6">
             Explore designs
           </ButtonLink>
         </main>
@@ -170,11 +181,16 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
     );
   }
 
-  const act = (fn: () => void) => {
+  /** Run a change; one at a time, errors as a toast. */
+  const act = async (fn: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
     try {
-      fn();
+      await fn();
     } catch (e) {
       toast.show({ tone: 'error', title: (e as Error).message });
+    } finally {
+      setBusy(false);
     }
   };
   const openHref = design.kind === 'steps' ? href.learn(design.id) : href.creasePattern(design.id);
@@ -185,7 +201,15 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
       <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-10 px-6 pb-24 pt-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         {/* the model */}
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-          {loaded.kind === 'steps' && loaded.compiled ? (
+          {!loaded ? (
+            file.error ? (
+              <LoadError error={file.error} what="the design’s file" onRetry={file.retry} />
+            ) : (
+              <div className="flex h-[30rem] items-center rounded-lg bg-viewer lg:h-[36rem]">
+                <Loading label="Opening the design…" className="w-full" />
+              </div>
+            )
+          ) : loaded.kind === 'steps' && loaded.compiled ? (
             <StepPlayer compiled={loaded.compiled} autoPlay className="flex h-[30rem] flex-col lg:h-[36rem]" />
           ) : loaded.kind === 'pattern' && loaded.fold ? (
             <div className="flex h-[30rem] items-center justify-center rounded-lg bg-viewer p-8 lg:h-[36rem]">
@@ -196,7 +220,7 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
               {loaded.error}
             </Callout>
           )}
-          {loaded.kind === 'steps' && loaded.error && (
+          {loaded?.kind === 'steps' && loaded.error && (
             <Callout className="mt-3" title="Part of this design can’t be folded">
               {loaded.error} The steps before it still play.
             </Callout>
@@ -220,7 +244,7 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
               <a href={href.design(remixOf.id)} className="font-medium text-ink underline underline-offset-2">
                 {remixOf.title}
               </a>
-              {remixOfAuthor && <> by {remixOfAuthor.name}</>}
+              {remixOf.author && <> by {remixOf.author.name}</>}
             </p>
           )}
 
@@ -244,15 +268,15 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
             <ButtonLink href={openHref} variant="primary" icon={FolderOpen}>
               {design.kind === 'steps' ? 'Fold it step by step' : 'Fold it'}
             </ButtonLink>
-            {design.status === 'published' && <LikeButton designId={design.id} />}
+            {design.status === 'published' && <LikeButton design={design} />}
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button
               icon={Shuffle}
               onClick={() => {
-                if (!me) return navigate(href.signin(window.location.hash));
-                act(() => {
-                  const r = db.remix(design.id);
+                if (!me) return navigate(href.signin());
+                void act(async () => {
+                  const r = await actions.remix(design.id);
                   toast.show({ title: 'Copied to your drafts', detail: 'Change anything; publish it when you’re ready.' });
                   navigate(href.edit(r.id));
                 });
@@ -274,7 +298,7 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
                 Copy link
               </Button>
             )}
-            <Button icon={Download} onClick={() => downloadDesign(design)}>
+            <Button icon={Download} onClick={() => void act(() => downloadDesign(design))}>
               Download
             </Button>
           </div>
@@ -290,10 +314,13 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
                   <Button
                     size="sm"
                     icon={EyeOff}
-                    onClick={() => {
-                      act(() => db.unpublish(design.id));
-                      toast.show({ title: 'Unpublished', detail: 'It’s a draft again, visible only to you.' });
-                    }}
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        await actions.unpublish(design.id);
+                        toast.show({ title: 'Unpublished', detail: 'It’s a draft again, visible only to you.' });
+                      })
+                    }
                   >
                     Unpublish
                   </Button>
@@ -302,10 +329,13 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
                     size="sm"
                     variant="primary"
                     icon={Upload}
-                    onClick={() => {
-                      act(() => db.publish(design.id));
-                      toast.show({ title: 'Published', detail: 'It’s in Explore now.' });
-                    }}
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        await actions.publish(design.id, makeThumbnail(design, loaded));
+                        toast.show({ title: 'Published', detail: 'It’s in Explore now.' });
+                      })
+                    }
                   >
                     Publish
                   </Button>
@@ -343,10 +373,10 @@ export const DesignPage: React.FC<{ id: string }> = ({ id }) => {
         confirmLabel="Delete design"
         danger
         onConfirm={() =>
-          act(() => {
-            db.deleteDesign(design.id);
+          void act(async () => {
+            await actions.deleteDesign(design.id);
             toast.show({ title: 'Design deleted' });
-            navigate(me ? href.profile(me.handle) : ROUTE_HASH.explore);
+            navigate(me ? href.profile(me.handle) : ROUTES.explore, { replace: true });
           })
         }
       />

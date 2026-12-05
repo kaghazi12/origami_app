@@ -25,7 +25,9 @@ export interface User {
  */
 export type DesignSource =
   | { type: 'bundled'; id: string }
-  | { type: 'inline'; data: unknown };
+  | { type: 'inline'; data: unknown }
+  /** On the server, loaded on demand (backend.designFile). */
+  | { type: 'stored' };
 
 export interface DesignRecord {
   id: string;
@@ -49,6 +51,8 @@ export interface DesignRecord {
   /** Paper colours, for thumbnails of step designs. */
   front?: string;
   back?: string;
+  /** A small SVG of the model, made when it's published (server only), so lists don't load files. */
+  thumbnail?: string;
 }
 
 export interface Comment {
