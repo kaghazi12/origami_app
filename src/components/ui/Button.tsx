@@ -22,7 +22,7 @@ const variants: Record<Variant, string> = {
   primary: `bg-accent text-on-accent font-semibold shadow-edge-accent hover:bg-accent-hover disabled:hover:bg-accent ${press}`,
   secondary: `bg-surface-raised text-ink border border-line-strong shadow-edge hover:bg-surface hover:border-ink-faint disabled:hover:bg-surface-raised ${press}`,
   ghost: 'text-ink-muted hover:text-ink hover:bg-sunken disabled:hover:bg-transparent',
-  inverse: `text-paper border border-paper-muted/50 shadow-[0_2px_0_var(--color-ink-line)] hover:border-paper hover:bg-ink-line ${press}`,
+  inverse: `text-band-ink border border-band-ink-muted/50 shadow-[0_2px_0_var(--color-band-line)] hover:border-band-ink hover:bg-band-line ${press}`,
 };
 
 const sizes: Record<Size, string> = {

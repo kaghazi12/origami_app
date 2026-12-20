@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { animate, motion, useMotionValue, useTransform } from 'motion/react';
-import { theme } from '../../theme';
+import { useTheme } from '../../prefs';
 import { usePrefersReducedMotion } from '../../hooks';
 import { cn } from '../ui/cn';
 
@@ -24,11 +24,12 @@ export const Mark: React.FC<{ className?: string; tone?: 'default' | 'inverse'; 
   hovered = false,
   intro = true,
 }) => {
+  const t = useTheme();
   const reduced = usePrefersReducedMotion();
   const [playIntro] = useState(() => intro && !reduced && !introPlayed);
   const k = useMotionValue(playIntro ? -1 : 1);
   const tip = useTransform(k, (v) => `M16 4L28 16L${FOOT[0] + HALF[0] * v} ${FOOT[1] + HALF[1] * v}Z`);
-  const flapFill = useTransform(k, (v) => (v < 0 ? (tone === 'inverse' ? theme.paper : theme.ink) : theme.accent));
+  const flapFill = useTransform(k, (v) => (v < 0 ? (tone === 'inverse' ? t.bandInk : t.ink) : t.accent));
   const [ready, setReady] = useState(!playIntro);
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export const Mark: React.FC<{ className?: string; tone?: 'default' | 'inverse'; 
     return () => c.stop();
   }, [hovered, ready, reduced, k]);
 
-  const sheet = tone === 'inverse' ? theme.paper : theme.ink;
+  const sheet = tone === 'inverse' ? t.bandInk : t.ink;
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       {/* the sheet, minus the corner that folds */}
@@ -76,7 +77,7 @@ export const Wordmark: React.FC<{ className?: string; compact?: boolean; tone?: 
       <span
         className={cn(
           'trim-ex font-display text-xl font-bold tracking-tight',
-          tone === 'inverse' ? 'text-paper' : 'text-ink',
+          tone === 'inverse' ? 'text-band-ink' : 'text-ink',
           compact && 'hidden sm:inline',
         )}
         style={{ fontVariationSettings: '"opsz" 24' }}

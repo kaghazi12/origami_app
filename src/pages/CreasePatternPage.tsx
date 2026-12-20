@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   ArrowDownToLine,
   ChevronDown,
+  Compass,
   FileDown,
   Share2,
   FileUp,
@@ -10,6 +11,7 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  Orbit,
   Pause,
   Play,
   Redo2,
@@ -17,6 +19,8 @@ import {
   LocateFixed,
   Undo2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { OrigamiWorkerClient, LoadedMeshInfo, FrameEvent } from '../engine/worker/workerClient';
 import { OrigamiModernCanvas, CreasePreviewData } from '../components/modern/OrigamiModernCanvas';
@@ -25,6 +29,8 @@ import { BarycentricAttachment } from '../engine/physics/types';
 import { isFoldedForm, unfoldFoldedForm } from '../engine/fold/unfold';
 import { prepareFold, type FoldReport } from '../engine/fold/prepare';
 import { TopBar } from '../components/shell/TopBar';
+import { QuickTour } from '../components/shell/QuickTour';
+import { type CameraAction, type CameraActionKind } from '../components/ui/cameraAction';
 import { Button, ButtonLink, IconButton } from '../components/ui/Button';
 import { Callout } from '../components/ui/Callout';
 import { Picker, type PickerItem } from '../components/ui/Picker';
@@ -69,6 +75,8 @@ const PICKER_ITEMS: PickerItem[] = PATTERNS.map((p) => ({
 
 const SHORTCUTS = [
   { keys: ['Space'], label: 'Play or pause' },
+  { keys: ['Arrows'], label: 'Turn the camera' },
+  { keys: ['+', '−'], label: 'Zoom in or out' },
   { keys: ['C'], label: 'Make the previewed crease' },
   { keys: ['F'], label: 'Press flat' },
   { keys: ['Ctrl', 'Z'], label: 'Undo' },
@@ -315,8 +323,13 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
   const autoFittedRef = useRef(false);
   const exactFoldModeRef = useRef<'auto' | 'on' | 'off'>('auto');
 
-  // Phase 7: Pivot-and-drag interaction state (barycentric points + tool mode)
-  const [activeTool, setActiveTool] = useState<'pivot' | 'drag'>('drag');
+  // Phase 7: Pivot-and-drag interaction state (default to 'orbit' so trackpad/mouse drags safely turn the view)
+  const [activeTool, setActiveTool] = useState<'orbit' | 'pivot' | 'drag'>('orbit');
+  const [cameraAction, setCameraAction] = useState<CameraAction | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const stepCamera = useCallback((kind: CameraActionKind) => {
+    setCameraAction((prev) => ({ kind, id: (prev?.id ?? 0) + 1 }));
+  }, []);
   const [barycentricPin, setBarycentricPin] = useState<BarycentricAttachment | null>(null);
   const [barycentricDrag, setBarycentricDrag] = useState<BarycentricAttachment | null>(null);
   const [maxDragSpeed, setMaxDragSpeed] = useState<number>(1.0);
@@ -741,11 +754,32 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
         e.preventDefault();
         handleRedo();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const isSlider = (e.target as HTMLElement)?.tagName === 'INPUT';
+        if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          stepCamera('zoomIn');
+        } else if (e.key === '-' || e.key === '_') {
+          e.preventDefault();
+          stepCamera('zoomOut');
+        } else if (!isSlider && e.key === 'ArrowLeft') {
+          e.preventDefault();
+          stepCamera('orbitLeft');
+        } else if (!isSlider && e.key === 'ArrowRight') {
+          e.preventDefault();
+          stepCamera('orbitRight');
+        } else if (!isSlider && e.key === 'ArrowUp') {
+          e.preventDefault();
+          stepCamera('orbitUp');
+        } else if (!isSlider && e.key === 'ArrowDown') {
+          e.preventDefault();
+          stepCamera('orbitDown');
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleClearBarycentricPin, handleCommitCrease, handlePressFlat, handleUndo, handleRedo, is3dFullscreen, toggle3dFullscreen]);
+  }, [handleClearBarycentricPin, handleCommitCrease, handlePressFlat, handleUndo, handleRedo, is3dFullscreen, toggle3dFullscreen, stepCamera]);
 
   useEffect(() => {
     (window as any).__ORIGAMI_TEST_API__ = {
@@ -914,7 +948,7 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
     >
       <TopBar route="creasePattern">
         <Picker
-          className="w-40 sm:w-64"
+          className="w-40 sm:w-48 xl:w-64"
           label="Crease pattern"
           items={PICKER_ITEMS}
           value={selectedSampleId === 'custom' ? null : selectedSampleId}
@@ -930,7 +964,7 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
             </button>
           }
         />
-        <div className="hidden lg:block">
+        <div className="hidden xl:block">
           <Button icon={FileUp} onClick={() => fileInputRef.current?.click()}>
             Open file
           </Button>
@@ -1035,6 +1069,14 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
 
           {/* developer panel: engine settings and numbers, hidden by default */}
           <div className="mt-auto border-t border-line">
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              className="flex w-full items-center gap-2 border-b border-line px-5 py-3 text-sm font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+            >
+              <Compass className="size-4" strokeWidth={1.75} />
+              Quick tour
+            </button>
             <button
               type="button"
               aria-expanded={devOpen}
@@ -1222,6 +1264,7 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
                 onBarycentricDragEnd={handleBarycentricDragEnd}
                 className="h-full w-full"
                 fitModelKey={fitModelKey}
+                cameraAction={cameraAction}
               />
 
               {folding && (
@@ -1232,12 +1275,22 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
 
               {/* tools */}
               <div className="absolute left-4 top-4 flex items-center gap-1 rounded-lg border border-line bg-surface-raised p-0.5 shadow-float">
-                <SegmentedControl<'drag' | 'pivot'>
+                <SegmentedControl<'orbit' | 'drag' | 'pivot'>
                   label="Tool"
                   value={activeTool}
                   onChange={setActiveTool}
                   className="bg-transparent"
                   segments={[
+                    {
+                      value: 'orbit',
+                      title: 'Rotate',
+                      label: (
+                        <>
+                          <Orbit className="size-4" strokeWidth={1.75} />
+                          <span className="hidden sm:inline">Rotate</span>
+                        </>
+                      ),
+                    },
                     {
                       value: 'drag',
                       title: 'Grab',
@@ -1273,21 +1326,26 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
               </div>
 
               <div className="absolute right-4 top-4 flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5 shadow-float">
+                <IconButton label="Zoom in" shortcut="+" icon={ZoomIn} onClick={() => stepCamera('zoomIn')} />
+                <IconButton label="Zoom out" shortcut="−" icon={ZoomOut} onClick={() => stepCamera('zoomOut')} />
                 <IconButton label="Fit to model" icon={LocateFixed} onClick={() => setFitModelKey((k) => k + 1)} />
                 <IconButton
                   label={is3dFullscreen ? 'Exit full screen' : 'Full screen'}
                   shortcut={is3dFullscreen ? 'Esc' : undefined}
                   icon={is3dFullscreen ? Minimize2 : Maximize2}
+                  tooltipAlign="end"
                   onClick={toggle3dFullscreen}
                 />
               </div>
 
               <p className="pointer-events-none absolute bottom-4 left-4 right-4 hidden text-xs text-ink-muted sm:block">
-                {activeTool === 'pivot'
-                  ? 'Click the paper to pin a point. Esc clears it.'
-                  : canCommit
-                    ? 'Release to let go, or press C to make this crease.'
-                    : 'Drag the paper to pull it · Right-drag to turn the view · Double-click to fit'}
+                {activeTool === 'orbit'
+                  ? 'Drag to turn the view · Right-drag to pan · Scroll to zoom · Double-click to fit'
+                  : activeTool === 'pivot'
+                    ? 'Click the paper to pin a point · Right-drag to pan · Esc clears it'
+                    : canCommit
+                      ? 'Release to let go, or press C to make this crease.'
+                      : 'Drag the paper to pull it · Right-drag to pan · Double-click to fit'}
               </p>
 
               {dragOver && (
@@ -1347,6 +1405,7 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
           </div>
         </main>
       </div>
+      <QuickTour open={tourOpen} onClose={() => setTourOpen(false)} mode="creasePattern" />
     </div>
   );
 };

@@ -16,6 +16,7 @@ import { ROUTES, href, usePageTitle } from '../router';
 import { useDesigns } from '../store';
 import { DesignCard } from '../components/community/DesignCard';
 import { theme } from '../theme';
+import { useTheme } from '../prefs';
 
 const HERO_DESIGN = STEP_DESIGNS[0]; // the paper cup: quick to fold, easy to read
 /** Steps per second in the hero loop, and how long to hold the finished model. */
@@ -27,6 +28,7 @@ const patternHref = (id: string) => href.pattern(id);
 
 /** The paper cup folding on a loop. Pauses while off-screen; shows the finished cup with reduced motion. */
 const HeroModel: React.FC = () => {
+  const t = useTheme();
   const reduced = usePrefersReducedMotion();
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
@@ -118,13 +120,13 @@ const HeroModel: React.FC = () => {
           {/* step progress as a ring of creases */}
           <span className="relative grid size-9 shrink-0 place-items-center">
             <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90" aria-hidden="true">
-              <circle cx="18" cy="18" r="15" fill="none" stroke={theme.line} strokeWidth="3" />
+              <circle cx="18" cy="18" r="15" fill="none" stroke={t.line} strokeWidth="3" />
               <circle
                 cx="18"
                 cy="18"
                 r="15"
                 fill="none"
-                stroke={theme.accent}
+                stroke={t.accent}
                 strokeWidth="3"
                 pathLength={1}
                 strokeDasharray="1"
@@ -387,6 +389,7 @@ const ModeCard: React.FC<{
 );
 
 export const LandingPage: React.FC = () => {
+  const t = useTheme();
   usePageTitle(null);
   const boxPleat = useMemo(() => PATTERNS.find((p) => p.id === 'box-pleat'), []);
   const boxPleatFold = useMemo(() => boxPleat?.create() ?? null, [boxPleat]);
@@ -397,12 +400,12 @@ export const LandingPage: React.FC = () => {
 
       <main>
         {/* hero: an indigo sheet, the model on a kami-yellow one */}
-        <section className="relative overflow-hidden bg-ink text-paper">
+        <section className="relative overflow-hidden bg-band text-band-ink">
           <HeroCreases />
           <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-6 pb-24 pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-16 lg:pb-28 lg:pt-24">
             <div>
               <motion.p
-                className="inline-flex items-center gap-2 text-sm font-medium text-paper-muted"
+                className="inline-flex items-center gap-2 text-sm font-medium text-band-ink-muted"
                 initial={{ opacity: 0, x: -8 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.5, ease: OUT_EASE }}
@@ -414,7 +417,7 @@ export const LandingPage: React.FC = () => {
                 <FoldInText text="Watch the paper fold, one crease at a time." accent="fold" delay={0.1} />
               </h1>
               <motion.p
-                className="mt-7 max-w-md text-lg leading-relaxed text-paper-muted"
+                className="mt-7 max-w-md text-lg leading-relaxed text-band-ink-muted"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: 0.7, ease: OUT_EASE }}
@@ -504,7 +507,7 @@ export const LandingPage: React.FC = () => {
               viewport={{ once: true }}
               transition={{ duration: 1.4, ease: [0.65, 0, 0.35, 1] }}
             >
-              <line x1="0" y1="2" x2="100%" y2="2" stroke={theme.valley} strokeOpacity="0.6" strokeWidth="2" strokeDasharray="8 5" />
+              <line x1="0" y1="2" x2="100%" y2="2" stroke={t.valley} strokeOpacity="0.6" strokeWidth="2" strokeDasharray="8 5" />
             </motion.svg>
             <ol className="mt-12 grid gap-12 md:grid-cols-3">
               {PRINCIPLES.map((p, i) => (
@@ -529,10 +532,10 @@ export const LandingPage: React.FC = () => {
             <a
               href={ROUTES.learn}
               className={cn(
-                'inline-flex h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-paper',
+                'inline-flex h-11 items-center gap-2 rounded-md bg-band px-5 text-sm font-semibold text-band-ink',
                 'shadow-[0_3px_0_var(--color-accent-edge)] transition-[transform,box-shadow,background-color] duration-150 ease-out',
-                'hover:bg-ink-line active:translate-y-0.5 active:shadow-none',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-accent',
+                'hover:bg-band-line active:translate-y-0.5 active:shadow-none',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-band focus-visible:ring-offset-2 focus-visible:ring-offset-accent',
               )}
             >
               Fold the paper cup <ArrowRight className="size-4" strokeWidth={2} />
@@ -541,15 +544,15 @@ export const LandingPage: React.FC = () => {
         </section>
       </main>
 
-      <footer className="bg-ink text-paper-muted">
+      <footer className="bg-band text-band-ink-muted">
         <div className="mx-auto flex max-w-6xl flex-col gap-5 px-6 py-10 text-sm md:flex-row md:items-center md:justify-between">
           <Wordmark tone="inverse" intro={false} />
           <p>The Learn designs are traditional models. Box with wing by Jason Ku.</p>
           <nav aria-label="Footer" className="flex gap-5">
-            <a href={ROUTES.learn} className="crease-link hover:text-paper">
+            <a href={ROUTES.learn} className="crease-link hover:text-band-ink">
               Learn
             </a>
-            <a href={ROUTES.creasePattern} className="crease-link hover:text-paper">
+            <a href={ROUTES.creasePattern} className="crease-link hover:text-band-ink">
               Crease pattern
             </a>
           </nav>

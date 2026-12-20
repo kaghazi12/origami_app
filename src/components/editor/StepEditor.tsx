@@ -582,7 +582,7 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
           {announce}
         </div>
         {/* tools */}
-        <div className="absolute inset-x-4 top-4 z-10 flex flex-wrap items-center gap-2">
+        <div className="absolute inset-x-4 top-4 z-20 flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5 shadow-float" role="toolbar" aria-label="Fold tools">
             <ToolButton active={tool === 'fold'} icon={FoldVertical} label="Fold" onClick={() => { setTool('fold'); setTargets({}); setNewSegs([]); }} />
             <ToolButton active={tool === 'reverseFold'} icon={ArrowDownUp} label="Reverse fold" onClick={() => { setTool('reverseFold'); setTargets({}); setNewSegs([]); }} />
@@ -671,7 +671,7 @@ export const StepEditor: React.FC<{ record: DesignRecord; initial: OrigamiDesign
         <div className="absolute inset-x-4 bottom-4 z-10 rounded-lg border border-line bg-surface-raised p-4 shadow-dialog">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <p className="flex min-w-0 flex-1 basis-64 items-center gap-2 text-sm text-ink-muted" aria-live="polite">
-              <span aria-hidden="true" className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold', stage === 'ready' ? 'bg-success text-paper' : 'bg-accent text-on-accent')}>
+              <span aria-hidden="true" className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold', stage === 'ready' ? 'bg-success text-on-success' : 'bg-accent text-on-accent')}>
                 {stage === 'ready' ? <Check className="size-3" strokeWidth={3} /> : stage === 'first' ? 1 : stage === 'second' ? 2 : 3}
               </span>
               {instruction[stage]}
@@ -818,7 +818,7 @@ const ToolButton: React.FC<{ active: boolean; icon: React.ComponentType<{ classN
       className={cn(
         'relative inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-150',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-        active ? 'bg-ink text-paper' : 'text-ink-muted hover:bg-sunken hover:text-ink',
+        active ? 'bg-ink text-canvas' : 'text-ink-muted hover:bg-sunken hover:text-ink',
       )}
     >
       <Icon className="size-4" strokeWidth={1.75} />

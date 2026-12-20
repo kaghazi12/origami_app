@@ -3,7 +3,7 @@ import type { Vec2 } from '../../engine/design';
 import { theme } from '../../theme';
 import type { StateOutline } from '../community/designFiles';
 import { lineAcross, sideOf, snap, type SnapTarget } from './actions';
-import { CREASE_STYLE, creaseDash } from '../ui/CreaseLegend';
+import { creaseDash } from '../ui/CreaseLegend';
 import { DIR_VEC, describePlace, describeTarget, dirOf, keyPoints, nearest, nearestInDir, sidePoints } from './keyboard';
 
 export interface FoldCanvasProps {
@@ -164,7 +164,7 @@ export const FoldCanvas: React.FC<FoldCanvasProps> = ({ outline, front, back, po
         ? [points[0], (hover?.point ?? hoverRaw)!]
         : null;
   const valley = direction === 'valley';
-  const lineColor = CREASE_STYLE[valley ? 'valley' : 'mountain'].color;
+  const lineColor = valley ? theme.valley : theme.mountain;
   const dash = creaseDash(valley ? 'valley' : 'mountain', size * 0.01);
 
   // the side that moves: the side already chosen, or the one under the pointer

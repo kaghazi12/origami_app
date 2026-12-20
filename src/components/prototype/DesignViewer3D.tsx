@@ -4,7 +4,9 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { DesignAnimator, Pose } from '../../engine/design';
-import { theme } from '../../theme';
+import { DARK_THEME, isDarkColor, theme } from '../../theme';
+import { useEffectiveTheme, useTheme } from '../../prefs';
+import { applyCameraAction, type CameraAction } from '../ui/cameraAction';
 
 interface PaperProps {
   pose: Pose;
@@ -27,7 +29,28 @@ const Paper: React.FC<PaperProps> = ({ pose, front, back, showCreases }) => {
 
   const folded = useMemo(() => new THREE.BufferGeometry(), []);
   const flat = useMemo(() => new THREE.BufferGeometry(), []);
-  useEffect(() => () => { folded.dispose(); flat.dispose(); }, [folded, flat]);
+  const border = useMemo(() => new THREE.BufferGeometry(), []);
+  useEffect(() => () => { folded.dispose(); flat.dispose(); border.dispose(); }, [folded, flat, border]);
+
+  // Outer perimeter edges of the sheet (welded vertex edges belonging to only 1 face).
+  const borderPairs = useMemo(() => {
+    const counts = new Map<string, { c0: number; c1: number; n: number }>();
+    const starts = g.faceCornerStart;
+    for (let f = 0; f < starts.length - 1; f++) {
+      const s = starts[f], e = starts[f + 1];
+      for (let c = s; c < e; c++) {
+        const cNext = c + 1 < e ? c + 1 : s;
+        const w0 = g.weld[c], w1 = g.weld[cNext];
+        const key = w0 < w1 ? `${w0}_${w1}` : `${w1}_${w0}`;
+        const hit = counts.get(key);
+        if (hit) hit.n++;
+        else counts.set(key, { c0: c, c1: cNext, n: 1 });
+      }
+    }
+    const out: [number, number][] = [];
+    for (const edge of counts.values()) if (edge.n === 1) out.push([edge.c0, edge.c1]);
+    return out;
+  }, [g]);
 
   useLayoutEffect(() => {
     const attr = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -39,7 +62,25 @@ const Paper: React.FC<PaperProps> = ({ pose, front, back, showCreases }) => {
     flat.setAttribute('position', new THREE.BufferAttribute(pose.flatLines, 3));
     folded.computeBoundingSphere();
     flat.computeBoundingSphere();
-  }, [pose, geometry, folded, flat]);
+    const bArr = new Float32Array(borderPairs.length * 6);
+    for (let i = 0; i < borderPairs.length; i++) {
+      const [c0, c1] = borderPairs[i];
+      bArr[i * 6 + 0] = pose.positions[c0 * 3 + 0];
+      bArr[i * 6 + 1] = pose.positions[c0 * 3 + 1];
+      bArr[i * 6 + 2] = pose.positions[c0 * 3 + 2];
+      bArr[i * 6 + 3] = pose.positions[c1 * 3 + 0];
+      bArr[i * 6 + 4] = pose.positions[c1 * 3 + 1];
+      bArr[i * 6 + 5] = pose.positions[c1 * 3 + 2];
+    }
+    border.setAttribute('position', new THREE.BufferAttribute(bArr, 3));
+    border.computeBoundingSphere();
+  }, [pose, geometry, folded, flat, border, borderPairs]);
+
+  const frontDark = isDarkColor(front);
+  const backDark = isDarkColor(back);
+  const foldedColor = frontDark && backDark ? DARK_THEME.ink : frontDark !== backDark ? theme.creaseOnContrast : theme.ink;
+  const flatColor = frontDark && backDark ? DARK_THEME.inkMuted : frontDark !== backDark ? theme.creaseOnContrast : theme.inkMuted;
+  const borderColor = frontDark || backDark ? DARK_THEME.paperEdge : theme.paperEdge;
 
   return (
     <group>
@@ -65,13 +106,18 @@ const Paper: React.FC<PaperProps> = ({ pose, front, back, showCreases }) => {
           polygonOffsetUnits={1}
         />
       </mesh>
+      {borderPairs.length > 0 && (
+        <lineSegments geometry={border} raycast={() => null}>
+          <lineBasicMaterial color={borderColor} transparent opacity={frontDark || backDark ? 0.85 : 0.45} />
+        </lineSegments>
+      )}
       {showCreases && (
         <>
           <lineSegments geometry={folded}>
-            <lineBasicMaterial color={theme.ink} transparent opacity={0.5} />
+            <lineBasicMaterial color={foldedColor} transparent opacity={frontDark !== backDark ? 0.78 : 0.5} />
           </lineSegments>
           <lineSegments geometry={flat}>
-            <lineBasicMaterial color={theme.inkMuted} transparent opacity={0.22} />
+            <lineBasicMaterial color={flatColor} transparent opacity={frontDark !== backDark ? 0.42 : 0.22} />
           </lineSegments>
         </>
       )}
@@ -80,7 +126,7 @@ const Paper: React.FC<PaperProps> = ({ pose, front, back, showCreases }) => {
 };
 
 /** Keeps the orbit target on the model as it moves around the table. */
-const FollowModel: React.FC<{ pose: Pose; resetKey: number }> = ({ pose, resetKey }) => {
+const FollowModel: React.FC<{ pose: Pose; resetKey: number; cameraAction?: CameraAction | null }> = ({ pose, resetKey, cameraAction }) => {
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -101,6 +147,12 @@ const FollowModel: React.FC<{ pose: Pose; resetKey: number }> = ({ pose, resetKe
   useEffect(() => {
     first.current = true;
   }, [resetKey]);
+
+  useEffect(() => {
+    if (!cameraAction || !controls) return;
+    applyCameraAction(camera, controls.target, cameraAction.kind, 'z', 0.3, 12);
+    controls.update();
+  }, [cameraAction?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame(() => {
     if (!controls) return;
@@ -132,6 +184,8 @@ export interface DesignViewer3DProps {
   back: string;
   showCreases: boolean;
   resetKey: number;
+  /** Button / keyboard camera step (zoom or orbit). */
+  cameraAction?: CameraAction | null;
   /** Scene background. Defaults to the viewer token. */
   background?: string;
   /** 'rotate' turns off zoom and pan, for embeds where the mouse wheel should scroll the page. */
@@ -145,20 +199,24 @@ export const DesignViewer3D: React.FC<DesignViewer3DProps> = ({
   back,
   showCreases,
   resetKey,
-  background = theme.viewer,
+  cameraAction = null,
+  background,
   controls = 'full',
 }) => {
+  const t = useTheme();
+  const isDark = useEffectiveTheme() === 'dark';
   const pose = useMemo(() => animator.pose(progress), [animator, progress]);
+  const bg = background ?? t.viewer;
   return (
     <Canvas
       shadows
-      camera={{ position: [0.5, -0.6, 1.6], fov: 40, near: 0.01, far: 50, up: [0, 0, 1] }}
+      camera={{ position: [0.5, -0.6, 1.6], fov: 40, near: 0.05, far: 50, up: [0, 0, 1] }}
       gl={{ antialias: true }}
       dpr={[1, 2]}
     >
-      <color attach="background" args={[background]} />
+      <color attach="background" args={[bg]} />
       {/* soft, neutral light: paper colours come from the design */}
-      <hemisphereLight args={[theme.lightSky, theme.lightGround, 1.1]} position={[0, 0, 1]} />
+      <hemisphereLight args={[t.lightSky, t.lightGround, 1.1]} position={[0, 0, 1]} />
       <directionalLight position={[1.5, -1.5, 3]} intensity={1.35} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0005} />
       <directionalLight position={[-2, 1.5, 1.5]} intensity={0.35} />
       <directionalLight position={[0, 0, -3]} intensity={0.3} />
@@ -166,7 +224,7 @@ export const DesignViewer3D: React.FC<DesignViewer3DProps> = ({
       {/* barely-there shadow catcher instead of a grid */}
       <mesh position={[0.5, 0.5, -0.004]} receiveShadow>
         <planeGeometry args={[8, 8]} />
-        <shadowMaterial transparent opacity={0.12} />
+        <shadowMaterial transparent opacity={isDark ? 0.3 : 0.12} />
       </mesh>
       <OrbitControls
         makeDefault
@@ -175,7 +233,7 @@ export const DesignViewer3D: React.FC<DesignViewer3DProps> = ({
         enableZoom={controls === 'full'}
         enablePan={controls === 'full'}
       />
-      <FollowModel pose={pose} resetKey={resetKey} />
+      <FollowModel pose={pose} resetKey={resetKey} cameraAction={cameraAction} />
     </Canvas>
   );
 };

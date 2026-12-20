@@ -74,7 +74,7 @@ const EditProfile: React.FC<{ user: User; open: boolean; onClose: () => void }> 
                 className={cn('grid size-7 place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus', c === color && 'ring-2 ring-ink ring-offset-2 ring-offset-surface-raised')}
                 style={{ backgroundColor: c }}
               >
-                {c === color && <Check className="size-3.5 text-paper" strokeWidth={2.5} />}
+                {c === color && <Check className="size-3.5 text-band-ink" strokeWidth={2.5} />}
               </button>
             ))}
           </div>

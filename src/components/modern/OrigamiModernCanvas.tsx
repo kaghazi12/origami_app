@@ -2,8 +2,9 @@ import React, { useRef, useEffect, useMemo, useState, useCallback } from 'react'
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls, Center } from '@react-three/drei';
 import * as THREE from 'three';
-import { theme, rgb } from '../../theme';
-import { usePaperColors } from '../../prefs';
+import { DARK_THEME, isDarkColor, theme, rgb } from '../../theme';
+import { useEffectiveTheme, usePaperColors, useTheme } from '../../prefs';
+import { applyCameraAction, type CameraAction } from '../ui/cameraAction';
 
 import { CreaseEdgeInfo } from '../../engine/worker/types';
 import { computeBisectorPlane, sliceMeshWithPlane, floodFillFlap, BisectorPlane } from '../../engine/mesh/creaseSlice';
@@ -12,6 +13,8 @@ import { TriMesh, EdgeAssignment } from '../../engine/types';
 /** Crease line colours (diagram notation) as RGB for the vertex-colour buffer. */
 const MOUNTAIN_RGB = rgb(theme.mountain);
 const VALLEY_RGB = rgb(theme.valley);
+const MOUNTAIN_DARK_RGB = rgb(DARK_THEME.mountain);
+const VALLEY_DARK_RGB = rgb(DARK_THEME.valley);
 
 /**
  * Crease lines in diagram notation: pattern 0 solid, 1 valley dashed (3 on, 2 off), 2 mountain
@@ -51,8 +54,8 @@ const creaseMaterial = new THREE.ShaderMaterial({
       gl_FragColor = vec4(vColor, 1.0);
     }`,
 });
-const EDGE_RGB = rgb(theme.paperEdge);
 const OTHER_RGB = rgb(theme.lineStrong);
+const OTHER_DARK_RGB = rgb(DARK_THEME.inkFaint);
 
 export interface CreasePreviewData {
   plane: BisectorPlane;
@@ -162,6 +165,7 @@ function computeBarycentric(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3
 }
 
 const ReachCircle: React.FC<{ center: [number, number, number]; radius: number }> = ({ center, radius }) => {
+  const t = useTheme();
   const lineGeo = useMemo(() => {
     const points: THREE.Vector3[] = [];
     const segments = 64;
@@ -178,38 +182,40 @@ const ReachCircle: React.FC<{ center: [number, number, number]; radius: number }
   return (
     <group position={center}>
       <lineLoop geometry={lineGeo}>
-        <lineDashedMaterial color={theme.inkMuted} dashSize={0.03} gapSize={0.02} />
+        <lineDashedMaterial color={t.inkMuted} dashSize={0.03} gapSize={0.02} />
       </lineLoop>
     </group>
   );
 };
 
 const PinMarker: React.FC<{ position: [number, number, number] }> = ({ position }) => {
+  const t = useTheme();
   return (
     <group position={position}>
       <mesh position={[0, 0.04, 0]}>
         <sphereGeometry args={[0.015, 16, 16]} />
-        <meshStandardMaterial color={theme.accent} roughness={0.5} metalness={0} />
+        <meshStandardMaterial color={t.accent} roughness={0.5} metalness={0} />
       </mesh>
       <mesh position={[0, 0.02, 0]}>
         <cylinderGeometry args={[0.002, 0.002, 0.04, 8]} />
-        <meshStandardMaterial color={theme.ink} roughness={0.6} metalness={0} />
+        <meshStandardMaterial color={t.ink} roughness={0.6} metalness={0} />
       </mesh>
     </group>
   );
 };
 
 const DragHandleMarker: React.FC<{ position: [number, number, number] }> = ({ position }) => {
+  const t = useTheme();
   return (
     <group position={position}>
       <mesh>
         <sphereGeometry args={[0.02, 16, 16]} />
-        <meshStandardMaterial color={theme.ink} roughness={0.5} metalness={0} />
+        <meshStandardMaterial color={t.ink} roughness={0.5} metalness={0} />
       </mesh>
       {/* Visual orientation ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.025, 0.03, 24]} />
-        <meshBasicMaterial color={theme.ink} transparent opacity={0.5} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={t.ink} transparent opacity={0.5} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
@@ -242,7 +248,7 @@ const PaperMesh: React.FC<{
   frontColor: string;
   backColor: string;
   paperThickness: number;
-  activeTool?: 'pivot' | 'drag';
+  activeTool?: 'orbit' | 'pivot' | 'drag';
   barycentricPin?: BarycentricAttachment | null;
   barycentricDrag?: BarycentricAttachment | null;
   previewCrease?: CreasePreviewData | null;
@@ -290,7 +296,7 @@ const PaperMesh: React.FC<{
   const dragPointerVec2 = useRef<THREE.Vector2>(new THREE.Vector2());
 
   const handlePointerDown = (e: any) => {
-    if (e.nativeEvent?.button !== 0) return; // Right click orbits
+    if (e.nativeEvent?.button !== 0 || activeTool === 'orbit') return; // Left-drag orbits in orbit mode; right-drag pans
     e.stopPropagation();
     if (!e.face) return;
 
@@ -557,25 +563,67 @@ const PaperMesh: React.FC<{
     return geo;
   }, [indices.length]);
 
+  // Persistent paper-edge outline: mesh.hinges only holds interior edges (shared by 2 triangles),
+  // so perimeter edges are extracted directly from the triangle indices.
+  const boundaryEdges = useMemo(() => {
+    const counts = new Map<string, { v0: number; v1: number; n: number }>();
+    for (let t = 0; t < indices.length; t += 3) {
+      const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+      const edges: [number, number][] = [[a, b], [b, c], [c, a]];
+      for (const [u, v] of edges) {
+        const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+        const hit = counts.get(key);
+        if (hit) hit.n++;
+        else counts.set(key, { v0: u, v1: v, n: 1 });
+      }
+    }
+    const out: [number, number][] = [];
+    for (const e of counts.values()) {
+      if (e.n === 1) out.push([e.v0, e.v1]);
+    }
+    return out;
+  }, [indices]);
+
+  const boundaryGeometry = useMemo(() => {
+    if (boundaryEdges.length === 0) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(boundaryEdges.length * 6), 3));
+    return geo;
+  }, [boundaryEdges]);
+
+  useEffect(() => () => {
+    boundaryGeometry?.dispose();
+  }, [boundaryGeometry]);
+
   // Persistent crease line geometry. Diagram notation (ui/CreaseLegend): valley dashed, mountain
   // dash-dot, so the lines differ without colour too. Each vertex gets its distance along its crease
   // measured on the flat sheet (uvs), so the dashes run on continuously across the mesh edges a long
   // crease is split into, and stay put while the paper folds.
+  const interiorCreaseEdges = useMemo(
+    () => creaseEdges.filter((e) => e.assignment !== 'B'),
+    [creaseEdges],
+  );
+
+  const darkPaper = isDarkColor(frontColor);
+
   const creaseGeometry = useMemo(() => {
-    if (creaseEdges.length === 0) return null;
+    if (interiorCreaseEdges.length === 0) return null;
     const geo = new THREE.BufferGeometry();
-    const numLineVerts = creaseEdges.length * 2;
+    const numLineVerts = interiorCreaseEdges.length * 2;
     const linePosAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts * 3), 3);
     const lineColAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts * 3), 3);
     const patternAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts), 1);
     const distAttr = new THREE.BufferAttribute(new Float32Array(numLineVerts), 1);
     const flat = uvs && uvs.length >= positions.length / 3 * 2 ? uvs : null;
+    const mRgb = darkPaper ? MOUNTAIN_DARK_RGB : MOUNTAIN_RGB;
+    const vRgb = darkPaper ? VALLEY_DARK_RGB : VALLEY_RGB;
+    const oRgb = darkPaper ? OTHER_DARK_RGB : OTHER_RGB;
 
-    for (let i = 0; i < creaseEdges.length; i++) {
-      const e = creaseEdges[i];
-      // mountain red dash-dot, valley blue dashed, paper edge ink, the rest faint
+    for (let i = 0; i < interiorCreaseEdges.length; i++) {
+      const e = interiorCreaseEdges[i];
+      // mountain red dash-dot, valley blue dashed, the rest faint
       const [r, g, b] =
-        e.assignment === 'M' ? MOUNTAIN_RGB : e.assignment === 'V' ? VALLEY_RGB : e.assignment === 'B' ? EDGE_RGB : OTHER_RGB;
+        e.assignment === 'M' ? mRgb : e.assignment === 'V' ? vRgb : oRgb;
       lineColAttr.setXYZ(i * 2 + 0, r, g, b);
       lineColAttr.setXYZ(i * 2 + 1, r, g, b);
       const pattern = e.assignment === 'V' ? 1 : e.assignment === 'M' ? 2 : 0;
@@ -600,7 +648,7 @@ const PaperMesh: React.FC<{
     geo.userData.measured = !!flat;
     return geo;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [creaseEdges, uvs]);
+  }, [interiorCreaseEdges, uvs, darkPaper]);
 
   // Update geometry in-place on each incoming position buffer without reallocation
   useEffect(() => {
@@ -612,6 +660,28 @@ const PaperMesh: React.FC<{
       posAttr.needsUpdate = true;
       geometry.computeVertexNormals();
       geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+    }
+
+    // Update paper-edge outline (no Z bias: paper uses polygonOffset so it works from both sides)
+    if (boundaryGeometry) {
+      const bPosAttr = boundaryGeometry.getAttribute('position') as THREE.BufferAttribute;
+      if (bPosAttr) {
+        const arr = bPosAttr.array as Float32Array;
+        for (let i = 0; i < boundaryEdges.length; i++) {
+          const [v0, v1] = boundaryEdges[i];
+          const i0 = v0 * 3;
+          const i1 = v1 * 3;
+          arr[i * 6 + 0] = positions[i0 + 0];
+          arr[i * 6 + 1] = positions[i0 + 1];
+          arr[i * 6 + 2] = positions[i0 + 2];
+          arr[i * 6 + 3] = positions[i1 + 0];
+          arr[i * 6 + 4] = positions[i1 + 1];
+          arr[i * 6 + 5] = positions[i1 + 2];
+        }
+        bPosAttr.needsUpdate = true;
+        boundaryGeometry.computeBoundingSphere();
+      }
     }
 
     // Update crease lines
@@ -619,8 +689,8 @@ const PaperMesh: React.FC<{
       const linePosAttr = creaseGeometry.getAttribute('position') as THREE.BufferAttribute;
       if (linePosAttr) {
         const lineArr = linePosAttr.array as Float32Array;
-        for (let i = 0; i < creaseEdges.length; i++) {
-          const e = creaseEdges[i];
+        for (let i = 0; i < interiorCreaseEdges.length; i++) {
+          const e = interiorCreaseEdges[i];
           const idx0 = e.v0 * 3;
           const idx1 = e.v1 * 3;
 
@@ -634,10 +704,11 @@ const PaperMesh: React.FC<{
           lineArr[i * 6 + 5] = positions[idx1 + 2] + 0.001;
         }
         linePosAttr.needsUpdate = true;
+        creaseGeometry.computeBoundingSphere();
         if (!creaseGeometry.userData.measured) {
           // no flat coordinates: dash each mesh edge from its own start
           const dist = creaseGeometry.getAttribute('creaseDistance') as THREE.BufferAttribute;
-          for (let i = 0; i < creaseEdges.length; i++) {
+          for (let i = 0; i < interiorCreaseEdges.length; i++) {
             const o = i * 6;
             dist.setX(i * 2, 0);
             dist.setX(i * 2 + 1, Math.hypot(lineArr[o + 3] - lineArr[o], lineArr[o + 4] - lineArr[o + 1], lineArr[o + 5] - lineArr[o + 2]));
@@ -646,7 +717,7 @@ const PaperMesh: React.FC<{
         }
       }
     }
-  }, [positions, geometry, creaseGeometry, creaseEdges, showCreases]);
+  }, [positions, geometry, boundaryGeometry, boundaryEdges, creaseGeometry, interiorCreaseEdges, showCreases]);
 
   // 1. Persistent in-place BufferGeometry for Live Dashed Crease Preview Line
   const previewLineGeoRef = useRef<THREE.BufferGeometry | null>(null);
@@ -767,6 +838,9 @@ const PaperMesh: React.FC<{
       {/* Front Face: crisp origami paper color */}
       <mesh
         geometry={geometry}
+        frustumCulled={false}
+        castShadow
+        receiveShadow
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -774,8 +848,8 @@ const PaperMesh: React.FC<{
         <meshStandardMaterial
           color={frontColor}
           side={THREE.FrontSide}
-          roughness={0.7}
-          metalness={0.05}
+          roughness={0.85}
+          metalness={0}
           polygonOffset
           polygonOffsetFactor={1}
           polygonOffsetUnits={1}
@@ -783,12 +857,12 @@ const PaperMesh: React.FC<{
       </mesh>
 
       {/* Back Face: contrasting reverse paper color */}
-      <mesh geometry={geometry} raycast={() => null}>
+      <mesh geometry={geometry} frustumCulled={false} castShadow receiveShadow raycast={() => null}>
         <meshStandardMaterial
           color={backColor}
           side={THREE.BackSide}
-          roughness={0.7}
-          metalness={0.05}
+          roughness={0.9}
+          metalness={0}
           polygonOffset
           polygonOffsetFactor={1}
           polygonOffsetUnits={1}
@@ -796,7 +870,7 @@ const PaperMesh: React.FC<{
       </mesh>
 
       {/* Moving Flap Shading Overlay (In-Place Dynamic Draw Range) */}
-      <mesh geometry={flapOverlayGeoRef.current!} raycast={() => null}>
+      <mesh geometry={flapOverlayGeoRef.current!} frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial
           color={theme.valley}
           transparent
@@ -810,13 +884,20 @@ const PaperMesh: React.FC<{
         />
       </mesh>
 
+      {/* Paper Edge Outline (always visible so the sheet silhouette stays distinct from the viewer) */}
+      {boundaryGeometry && (
+        <lineSegments geometry={boundaryGeometry} frustumCulled={false} raycast={() => null}>
+          <lineBasicMaterial color={darkPaper ? DARK_THEME.paperEdge : theme.paperEdge} />
+        </lineSegments>
+      )}
+
       {/* 3D Crease Lines */}
       {showCreases && creaseGeometry && (
-        <lineSegments geometry={creaseGeometry} raycast={() => null} material={creaseMaterial} />
+        <lineSegments geometry={creaseGeometry} frustumCulled={false} raycast={() => null} material={creaseMaterial} />
       )}
 
       {/* Live Dashed Crease Preview Line (In-Place Dynamic Draw Range) */}
-      <lineSegments ref={previewLineRef} geometry={previewLineGeoRef.current!} raycast={() => null}>
+      <lineSegments ref={previewLineRef} geometry={previewLineGeoRef.current!} frustumCulled={false} raycast={() => null}>
         <lineDashedMaterial
           color={previewCrease?.assignment === 'M' ? theme.mountain : theme.valley}
           dashSize={0.02}
@@ -839,7 +920,7 @@ export interface OrigamiModernCanvasProps {
   className?: string;
   showTable?: boolean;
   paperThickness?: number;
-  activeTool?: 'pivot' | 'drag';
+  activeTool?: 'orbit' | 'pivot' | 'drag';
   barycentricPin?: BarycentricAttachment | null;
   barycentricDrag?: BarycentricAttachment | null;
   reachRadius?: number | null;
@@ -858,25 +939,50 @@ export interface OrigamiModernCanvasProps {
   onDragEnd?: () => void;
   /** Bump to frame the camera on the model as it is now (e.g. when a fold finishes). */
   fitModelKey?: number;
+  /** Button / keyboard camera step (zoom or orbit). */
+  cameraAction?: CameraAction | null;
 }
 
+const ShadowCatcher: React.FC<{ positions: Float32Array | null; opacity: number }> = ({ positions, opacity }) => {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useEffect(() => {
+    if (!meshRef.current) return;
+    let minY = 0;
+    if (positions && positions.length >= 3) {
+      let minZ = Infinity;
+      for (let i = 2; i < positions.length; i += 3) {
+        if (positions[i] < minZ) minZ = positions[i];
+      }
+      if (Number.isFinite(minZ)) minY = minZ * VIEW.s;
+    }
+    meshRef.current.position.y = Math.min(-0.02, minY - 0.03);
+  }, [positions]);
+  return (
+    <mesh ref={meshRef} position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={() => null}>
+      <planeGeometry args={[10, 10]} />
+      <shadowMaterial transparent opacity={opacity} />
+    </mesh>
+  );
+};
+
 const TableSurface: React.FC<{ paperThickness?: number }> = ({ paperThickness = 0.002 }) => {
+  const t = useTheme();
   return (
     <group position={[0, 0, 0]}>
       {/* Subtle tabletop grid */}
-      <gridHelper args={[3, 30, theme.lineStrong, theme.line]} position={[0, -0.0005, 0]} raycast={() => null} />
+      <gridHelper args={[3, 30, t.lineStrong, t.line]} position={[0, -0.0005, 0]} raycast={() => null} />
 
       {/* Tabletop receiver plane */}
       <mesh position={[0, -0.001, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={() => null}>
         <planeGeometry args={[4, 4]} />
-        <meshStandardMaterial color={theme.canvas} roughness={0.9} metalness={0} />
+        <meshStandardMaterial color={t.canvas} roughness={0.9} metalness={0} />
       </mesh>
 
       {/* Soft Contact Shadow beneath paper sheet */}
       <mesh position={[0, -0.0002, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
         <planeGeometry args={[1.3, 1.3]} />
         <meshBasicMaterial
-          color={theme.ink}
+          color={t.ink}
           transparent
           opacity={0.1}
           depthWrite={false}
@@ -893,9 +999,10 @@ const TableSurface: React.FC<{ paperThickness?: number }> = ({ paperThickness = 
 const CameraFit: React.FC<{
   loadKey: unknown;
   fitModelKey: number;
+  cameraAction?: CameraAction | null;
   positions: Float32Array | null;
   controlsRef: React.MutableRefObject<any>;
-}> = ({ loadKey, fitModelKey, positions, controlsRef }) => {
+}> = ({ loadKey, fitModelKey, cameraAction, positions, controlsRef }) => {
   const { camera, size } = useThree();
   const frame = (center: THREE.Vector3, radius: number, dir: THREE.Vector3) => {
     const persp = camera as THREE.PerspectiveCamera;
@@ -927,6 +1034,11 @@ const CameraFit: React.FC<{
     if (dir.lengthSq() < 1e-9) dir.set(0, 0.82, 0.57);
     frame(sphere.center, Math.max(sphere.radius * 1.15, 0.05), dir);
   }, [fitModelKey]);
+  useEffect(() => {
+    if (!cameraAction || !controlsRef.current) return;
+    applyCameraAction(camera, controlsRef.current.target, cameraAction.kind, 'y', 0.2, 30);
+    controlsRef.current.update();
+  }, [cameraAction?.id]);
   return null;
 };
 
@@ -941,7 +1053,7 @@ export const OrigamiModernCanvas: React.FC<OrigamiModernCanvasProps> = ({
   className = '',
   showTable = false,
   paperThickness = 0.002,
-  activeTool = 'drag',
+  activeTool = 'orbit',
   barycentricPin = null,
   barycentricDrag = null,
   reachRadius = null,
@@ -959,7 +1071,10 @@ export const OrigamiModernCanvas: React.FC<OrigamiModernCanvasProps> = ({
   onDragMove,
   onDragEnd,
   fitModelKey = 0,
+  cameraAction = null,
 }) => {
+  const t = useTheme();
+  const isDark = useEffectiveTheme() === 'dark';
   const { front: frontColor, back: backColor } = usePaperColors(designFront, designBack);
   const orbitRef = useRef<any>(null);
   const [dblClickFit, setDblClickFit] = useState(0);
@@ -1014,18 +1129,32 @@ export const OrigamiModernCanvas: React.FC<OrigamiModernCanvasProps> = ({
   return (
     <div className={`relative w-full h-full overflow-hidden ${cursorClass} ${className}`}>
       <Canvas
+        shadows
         onDoubleClick={() => setDblClickFit((k) => k + 1)}
-        camera={{ position: [0.0, 2.8, 2.0], fov: 45, near: 0.01, far: 100 }}
-        gl={{ antialias: true, alpha: true }}
+        camera={{ position: [0.0, 2.8, 2.0], fov: 45, near: 0.05, far: 100 }}
+        gl={{ antialias: true, alpha: true, toneMapping: THREE.NoToneMapping }}
       >
         <ThreeProfiler />
-        {/* soft, neutral light: one key, one fill, warm bounce */}
-        <hemisphereLight args={[theme.lightSky, theme.lightGround, 1.6]} />
-        <directionalLight position={[3, 6, 4]} intensity={1.6} castShadow />
-        <directionalLight position={[-3, 4, -2]} intensity={0.5} />
+        {/* soft, neutral light calibrated for NoToneMapping so white paper stays crisp and facets read clearly */}
+        <hemisphereLight args={[t.lightSky, t.lightGround, isDark ? 1.05 : 1.15]} />
+        <directionalLight
+          position={[3, 6, 4]}
+          intensity={1.85}
+          castShadow
+          shadow-mapSize={[1024, 1024]}
+          shadow-bias={-0.0005}
+          shadow-camera-left={-2.5}
+          shadow-camera-right={2.5}
+          shadow-camera-top={2.5}
+          shadow-camera-bottom={-2.5}
+          shadow-camera-near={0.5}
+          shadow-camera-far={20}
+        />
+        <directionalLight position={[-3, 4, -2]} intensity={0.45} />
+        <directionalLight position={[0, -4, 2]} intensity={0.55} />
 
-        {showTable && <TableSurface paperThickness={paperThickness} />}
-        <CameraFit loadKey={indices} fitModelKey={fitModelKey + dblClickFit} positions={positions} controlsRef={orbitRef} />
+        {showTable ? <TableSurface paperThickness={paperThickness} /> : <ShadowCatcher positions={positions} opacity={isDark ? 0.3 : 0.14} />}
+        <CameraFit loadKey={indices} fitModelKey={fitModelKey + dblClickFit} cameraAction={cameraAction} positions={positions} controlsRef={orbitRef} />
 
         {indices && positions && (
           <>

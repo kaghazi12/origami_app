@@ -6,7 +6,7 @@ export const Kbd: React.FC<{ children: React.ReactNode; tone?: 'default' | 'inve
   <kbd
     className={cn(
       'inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-sm px-1 font-mono text-xs leading-none',
-      tone === 'inverse' ? 'bg-ink-muted/60 text-canvas' : 'border border-line-strong bg-surface-raised text-ink-muted',
+      tone === 'inverse' ? 'bg-canvas/15 text-canvas' : 'border border-line-strong bg-surface-raised text-ink-muted',
     )}
   >
     {children}

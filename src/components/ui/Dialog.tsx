@@ -58,7 +58,7 @@ export const Dialog: React.FC<DialogProps> = ({ open, onClose, title, descriptio
       {open && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center p-4 sm:items-center">
           <motion.div
-            className="absolute inset-0 bg-ink/40"
+            className="absolute inset-0 bg-scrim"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

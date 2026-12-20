@@ -6,6 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Watch origami designs fold in 3D, one step at a time, or open any FOLD crease pattern and fold it exactly." />
     <meta name="theme-color" content="#eceee7" />
+    <script>
+      try {
+        var raw = localStorage.getItem('origami.prefs.v1');
+        var pref = raw ? JSON.parse(raw).theme : 'system';
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var mode = dark ? 'dark' : 'light';
+        document.documentElement.dataset.theme = mode;
+        document.documentElement.style.colorScheme = mode;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', dark ? '#111829' : '#eceee7');
+      } catch (e) {}
+    </script>
     <title>Origami</title>
   </head>
   <body>

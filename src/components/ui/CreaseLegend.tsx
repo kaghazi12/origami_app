@@ -1,5 +1,4 @@
 import React from 'react';
-import { theme } from '../../theme';
 import { cn } from './cn';
 
 export type CreaseKind = 'valley' | 'mountain' | 'edge' | 'flat';
@@ -12,10 +11,10 @@ export type CreaseKind = 'valley' | 'mountain' | 'edge' | 'flat';
  * Dash lengths are in multiples of `unit` (usually the stroke width or a fraction of the model).
  */
 export const CREASE_STYLE: Record<CreaseKind, { color: string; dash: number[] | null }> = {
-  valley: { color: theme.valley, dash: [3, 2] },
-  mountain: { color: theme.mountain, dash: [3, 1.2, 0.5, 1.2] },
-  edge: { color: theme.paperEdge, dash: null },
-  flat: { color: theme.inkFaint, dash: null },
+  valley: { color: 'var(--color-valley)', dash: [3, 2] },
+  mountain: { color: 'var(--color-mountain)', dash: [3, 1.2, 0.5, 1.2] },
+  edge: { color: 'var(--color-border-crease)', dash: null },
+  flat: { color: 'var(--color-ink-faint)', dash: null },
 };
 
 export function creaseDash(kind: CreaseKind, unit: number): string | undefined {

@@ -62,7 +62,7 @@ export const DesignCard: React.FC<{ design: Design; showAuthor?: boolean; /** h2
       <div className="relative aspect-[4/3] bg-viewer">
         <DesignThumb design={design} className="absolute inset-0 size-full p-4 transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
         {design.status === 'draft' && (
-          <span className="absolute left-3 top-3 rounded-sm bg-ink px-1.5 py-0.5 text-xs font-medium text-paper">Draft</span>
+          <span className="absolute left-3 top-3 rounded-sm bg-ink px-1.5 py-0.5 text-xs font-medium text-canvas">Draft</span>
         )}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Eye, EyeOff, FileUp, Pause, Play, RotateCcw, LocateFixed, Share2, Shuffle, TriangleAlert } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Compass, Eye, EyeOff, FileUp, Pause, Play, RotateCcw, LocateFixed, Share2, Shuffle, TriangleAlert, ZoomIn, ZoomOut } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { compileDesign, DesignAnimator, DesignError, type CompiledDesign } from '../engine/design';
 import { DesignViewer3D } from '../components/prototype/DesignViewer3D';
 import { TopBar } from '../components/shell/TopBar';
+import { QuickTour } from '../components/shell/QuickTour';
+import { type CameraAction, type CameraActionKind } from '../components/ui/cameraAction';
 import { Button, ButtonLink, IconButton } from '../components/ui/Button';
 import { Callout } from '../components/ui/Callout';
 import { Picker, type PickerItem } from '../components/ui/Picker';
@@ -65,6 +67,8 @@ const PICKER_ITEMS: PickerItem[] = STEP_DESIGNS.map((d) => ({
 const SHORTCUTS = [
   { keys: ['Space'], label: 'Play or pause' },
   { keys: ['←', '→'], label: 'Previous or next step' },
+  { keys: ['Shift', 'Arrows'], label: 'Turn the camera' },
+  { keys: ['+', '−'], label: 'Zoom in or out' },
   { keys: ['Home'], label: 'Back to the flat sheet' },
   { keys: ['End'], label: 'Finished model' },
   { keys: ['C'], label: 'Show or hide creases' },
@@ -80,6 +84,14 @@ export const LearnPage: React.FC = () => {
   const [speed, setSpeed] = useState<Speed>('1');
   const [showCreases, setShowCreases] = useState(true);
   const [resetKey, setResetKey] = useState(0);
+  const [cameraAction, setCameraAction] = useState<CameraAction | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const stepAnimRef = useRef<number>(0);
+  const progressRef = useRef(0);
+  progressRef.current = progress;
+  const stepCamera = useCallback((kind: CameraActionKind) => {
+    setCameraAction((prev) => ({ kind, id: (prev?.id ?? 0) + 1 }));
+  }, []);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const compiled = loaded?.compiled ?? null;
@@ -89,8 +101,16 @@ export const LearnPage: React.FC = () => {
 
   usePageTitle(design?.meta.title ?? 'Learn');
 
+  const cancelStepAnim = useCallback(() => {
+    if (stepAnimRef.current) {
+      cancelAnimationFrame(stepAnimRef.current);
+      stepAnimRef.current = 0;
+    }
+  }, []);
+
   /** Compile off the current frame so the "Folding…" state can paint first. */
   const choose = useCallback((json: unknown, source: string) => {
+    cancelStepAnim();
     setFolding(true);
     setPlaying(false);
     window.setTimeout(() => {
@@ -100,7 +120,7 @@ export const LearnPage: React.FC = () => {
       setResetKey((k) => k + 1);
       setFolding(false);
     }, 16);
-  }, []);
+  }, [cancelStepAnim]);
 
   // a design someone shared (/learn?design=<id>), else the first bundled one
   const [sharedId, setSharedId] = useState<string | null>(null);
@@ -191,19 +211,38 @@ export const LearnPage: React.FC = () => {
     stepList.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
   }, [activeKey]);
 
+  useEffect(() => cancelStepAnim, [cancelStepAnim]);
+
   const goStep = useCallback(
     (i: number) => {
+      cancelStepAnim();
       setPlaying(false);
-      setProgress(Math.max(0, Math.min(stepCount, i)));
+      const target = Math.max(0, Math.min(stepCount, i));
+      const start = progressRef.current;
+      if (reducedMotion || Math.abs(target - start) < 1e-4) {
+        setProgress(target);
+        return;
+      }
+      const duration = Math.min(480, Math.max(240, Math.abs(target - start) * 320));
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const u = Math.min(1, (now - t0) / duration);
+        const eased = 1 - Math.pow(1 - u, 3);
+        setProgress(start + (target - start) * eased);
+        if (u < 1) stepAnimRef.current = requestAnimationFrame(tick);
+        else stepAnimRef.current = 0;
+      };
+      stepAnimRef.current = requestAnimationFrame(tick);
     },
-    [stepCount],
+    [stepCount, reducedMotion, cancelStepAnim],
   );
 
   const togglePlay = useCallback(() => {
+    cancelStepAnim();
     if (stepCount === 0) return;
     if (!playing && progress >= stepCount) setProgress(0);
     setPlaying((p) => !p);
-  }, [playing, progress, stepCount]);
+  }, [playing, progress, stepCount, cancelStepAnim]);
 
   const prev = useCallback(() => goStep(Math.ceil(progress) - 1), [goStep, progress]);
   const next = useCallback(() => goStep(Math.floor(progress) + 1), [goStep, progress]);
@@ -211,11 +250,26 @@ export const LearnPage: React.FC = () => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+      if (e.shiftKey) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); stepCamera('orbitLeft'); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); stepCamera('orbitRight'); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); stepCamera('orbitUp'); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); stepCamera('orbitDown'); }
+        else if (e.key === '+') { e.preventDefault(); stepCamera('zoomIn'); }
+        else if (e.key === '_') { e.preventDefault(); stepCamera('zoomOut'); }
+        return;
+      }
       if (e.key === ' ') {
         // let a focused button handle its own Space press
         if ((e.target as HTMLElement)?.tagName === 'BUTTON') return;
         e.preventDefault();
         togglePlay();
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        stepCamera('zoomIn');
+      } else if (e.key === '-') {
+        e.preventDefault();
+        stepCamera('zoomOut');
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         next();
@@ -232,7 +286,7 @@ export const LearnPage: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePlay, next, prev, goStep, stepCount]);
+  }, [togglePlay, next, prev, goStep, stepCount, stepCamera]);
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -256,7 +310,7 @@ export const LearnPage: React.FC = () => {
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas">
       <TopBar route="learn">
         <Picker
-          className="w-40 sm:w-64"
+          className="w-40 sm:w-48 xl:w-64"
           label="Design"
           items={PICKER_ITEMS}
           value={bundled ? loaded!.source : null}
@@ -278,7 +332,7 @@ export const LearnPage: React.FC = () => {
             </button>
           }
         />
-        <div className="hidden lg:block">
+        <div className="hidden xl:block">
           <Button icon={FileUp} onClick={() => fileInput.current?.click()}>
             Open file
           </Button>
@@ -432,6 +486,16 @@ export const LearnPage: React.FC = () => {
               </ol>
             </>
           )}
+          <div className="mt-auto border-t border-line">
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              className="flex w-full items-center gap-2 px-5 py-3 text-sm font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+            >
+              <Compass className="size-4" strokeWidth={1.75} />
+              Quick tour
+            </button>
+          </div>
         </aside>
 
         {/* viewer */}
@@ -450,6 +514,7 @@ export const LearnPage: React.FC = () => {
                 back={back}
                 showCreases={showCreases}
                 resetKey={resetKey}
+                cameraAction={cameraAction}
               />
             ) : (
               <div className="flex h-full items-center justify-center text-sm text-ink-muted">
@@ -465,7 +530,9 @@ export const LearnPage: React.FC = () => {
                 active={showCreases}
                 onClick={() => setShowCreases((v) => !v)}
               />
-              <IconButton label="Reset view" icon={LocateFixed} onClick={() => setResetKey((k) => k + 1)} />
+              <IconButton label="Zoom in" shortcut="+" icon={ZoomIn} onClick={() => stepCamera('zoomIn')} />
+              <IconButton label="Zoom out" shortcut="−" icon={ZoomOut} onClick={() => stepCamera('zoomOut')} />
+              <IconButton label="Reset view" icon={LocateFixed} tooltipAlign="end" onClick={() => setResetKey((k) => k + 1)} />
             </div>
 
             {/* the instruction */}
@@ -530,6 +597,7 @@ export const LearnPage: React.FC = () => {
                 ticks={Array.from({ length: Math.max(0, stepCount - 1) }, (_, i) => i + 1)}
                 disabled={!stepCount}
                 onChange={(v) => {
+                  cancelStepAnim();
                   setPlaying(false);
                   setProgress(v);
                 }}
@@ -549,6 +617,7 @@ export const LearnPage: React.FC = () => {
           </div>
         </main>
       </div>
+      <QuickTour open={tourOpen} onClose={() => setTourOpen(false)} mode="learn" />
     </div>
   );
 };

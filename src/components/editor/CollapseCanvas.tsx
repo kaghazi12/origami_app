@@ -3,7 +3,7 @@ import type { CreaseFold, PaperState, Vec2 } from '../../engine/design';
 import { theme } from '../../theme';
 import { snap } from './actions';
 import { centroid, describePlace, dirOf, keyPoints, nearest, nearestInDir } from './keyboard';
-import { CREASE_STYLE, creaseDash } from '../ui/CreaseLegend';
+import { creaseDash } from '../ui/CreaseLegend';
 
 export interface NewSegment {
   from: Vec2;
@@ -19,11 +19,11 @@ export function nextFold(f: CreaseFold | undefined): CreaseFold | undefined {
   return order[(order.indexOf(f) + 1) % order.length];
 }
 
-/** Diagram notation (ui/CreaseLegend), plus "either" (the engine picks) as a fine dotted line. */
+/** Diagram notation on the light paper sheet (always dark-ink printed colours), plus "either" as a fine dotted line. */
 const FOLD_STYLE: Record<CreaseFold, { color: string; dash: (s: number) => string | undefined }> = {
-  valley: { color: CREASE_STYLE.valley.color, dash: (s) => creaseDash('valley', s * 0.008) },
-  mountain: { color: CREASE_STYLE.mountain.color, dash: (s) => creaseDash('mountain', s * 0.008) },
-  flat: { color: CREASE_STYLE.flat.color, dash: () => undefined },
+  valley: { color: theme.valley, dash: (s) => creaseDash('valley', s * 0.008) },
+  mountain: { color: theme.mountain, dash: (s) => creaseDash('mountain', s * 0.008) },
+  flat: { color: theme.inkFaint, dash: () => undefined },
   auto: { color: theme.ink, dash: (s) => `${s * 0.006} ${s * 0.01}` },
 };
 

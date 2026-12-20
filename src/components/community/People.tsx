@@ -18,12 +18,12 @@ export const Avatar: React.FC<{ user: Pick<User, 'name' | 'color'> | null; size?
   const color = user?.color ?? theme.inkFaint;
   const initial = (user?.name.trim()[0] ?? '?').toUpperCase();
   return (
-    <span aria-hidden="true" className={cn('relative inline-grid shrink-0 place-items-center overflow-hidden rounded-sm font-display font-bold text-paper', SIZES[size], className)} style={{ backgroundColor: color }}>
+    <span aria-hidden="true" className={cn('relative inline-grid shrink-0 place-items-center overflow-hidden rounded-sm font-display font-bold text-band-ink', SIZES[size], className)} style={{ backgroundColor: color }}>
       <span className="relative" style={{ textShadow: '0 1px 0 rgb(0 0 0 / 0.15)' }}>
         {initial}
       </span>
       {/* the folded corner, showing the paper's light back */}
-      <span className="absolute right-0 top-0 size-[32%]" style={{ background: theme.canvas, clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }} />
+      <span className="absolute right-0 top-0 size-[32%]" style={{ background: 'var(--color-canvas)', clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }} />
       <span className="absolute right-0 top-0 size-[32%] bg-paper/85" style={{ clipPath: 'polygon(0 0, 100% 100%, 0 100%)' }} />
     </span>
   );

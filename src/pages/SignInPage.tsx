@@ -119,7 +119,7 @@ const CreateAccount: React.FC<{ passwords: boolean; colorSeed: number }> = ({ pa
               )}
               style={{ backgroundColor: c }}
             >
-              {c === color && <Check className="size-4 text-paper" strokeWidth={2.5} />}
+              {c === color && <Check className="size-4 text-band-ink" strokeWidth={2.5} />}
             </button>
           ))}
         </div>

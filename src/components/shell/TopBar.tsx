@@ -1,9 +1,10 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Plus } from 'lucide-react';
+import { Moon, Plus, Sun } from 'lucide-react';
 import { ROUTES, type Route } from '../../router';
+import { setPrefs, useEffectiveTheme } from '../../prefs';
 import { UserMenu } from '../community/UserMenu';
-import { buttonClasses } from '../ui/Button';
+import { IconButton, buttonClasses } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { Wordmark } from './Wordmark';
 import { HelpButton } from './HelpDialog';
@@ -30,13 +31,15 @@ interface TopBarProps {
  * Below md the page's own controls (design picker, file actions) move to a second row, so nothing
  * is pushed off the screen on phones or with large text.
  */
-export const TopBar: React.FC<TopBarProps> = ({ route, children, className }) => (
-  <header className={cn('flex shrink-0 flex-wrap items-center gap-x-2 border-b border-line bg-surface px-3 sm:gap-x-6 sm:px-4 md:h-12 md:flex-nowrap', className)}>
+export const TopBar: React.FC<TopBarProps> = ({ route, children, className }) => {
+  const isDark = useEffectiveTheme() === 'dark';
+  return (
+  <header className={cn('flex shrink-0 flex-wrap items-center gap-x-2 border-b border-line bg-surface px-3 sm:gap-x-4 sm:px-4 xl:gap-x-6 md:h-12 md:flex-nowrap', className)}>
     {/* the first Tab stop: jump past the top bar to the page (the hash router can't use #main) */}
     <button
       type="button"
       onClick={() => focusMain()}
-      className="sr-only rounded-md bg-ink px-3 py-1.5 text-sm font-medium text-paper focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:z-[70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+      className="sr-only rounded-md bg-ink px-3 py-1.5 text-sm font-medium text-canvas focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:z-[70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
     >
       Skip to content
     </button>
@@ -87,15 +90,23 @@ export const TopBar: React.FC<TopBarProps> = ({ route, children, className }) =>
         {children}
       </div>
     )}
-    <div className={cn('ml-auto flex items-center gap-1 sm:gap-2', !!children && 'md:-ml-4')}>
+    <div className={cn('ml-auto flex items-center gap-1 sm:gap-2', !!children && 'md:ml-0')}>
       {route !== 'create' && (
         <a href={ROUTES.create} className={buttonClasses('ghost', 'md', 'text-ink max-md:hidden')} title="Make a step-by-step design">
           <Plus className="size-4" strokeWidth={1.75} />
           Create
         </a>
       )}
+      <IconButton
+        label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        icon={isDark ? Sun : Moon}
+        active={isDark}
+        tooltipAlign="end"
+        onClick={() => setPrefs({ theme: isDark ? 'light' : 'dark' })}
+      />
       <HelpButton />
       <UserMenu />
     </div>
   </header>
-);
+  );
+};
