@@ -8,6 +8,7 @@ import {
   FileUp,
   FoldVertical,
   Hand,
+  ImagePlus,
   MapPin,
   Maximize2,
   Minimize2,
@@ -30,6 +31,7 @@ import { isFoldedForm, unfoldFoldedForm } from '../engine/fold/unfold';
 import { prepareFold, type FoldReport } from '../engine/fold/prepare';
 import { TopBar } from '../components/shell/TopBar';
 import { QuickTour } from '../components/shell/QuickTour';
+import { PhotoToFoldDialog } from '../components/editor/PhotoToFoldDialog';
 import { type CameraAction, type CameraActionKind } from '../components/ui/cameraAction';
 import { Button, ButtonLink, IconButton } from '../components/ui/Button';
 import { Callout } from '../components/ui/Callout';
@@ -44,6 +46,7 @@ import { useToast } from '../components/ui/Toast';
 import { cn } from '../components/ui/cn';
 import { DEFAULT_PATTERN_ID, PATTERNS, patternById } from '../designs';
 import { queryParam, href, navigate, usePageTitle } from '../router';
+import { setPrefs, usePrefs } from '../prefs';
 import { actions, getBackend, useMe, LIMITS, type Design } from '../store';
 import { Loading } from '../components/ui/LoadState';
 import type { PreparedFold } from '../engine/fold/prepare';
@@ -298,6 +301,7 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [playDirection, setPlayDirection] = useState<number>(1);
   const [showCreases, setShowCreases] = useState<boolean>(true);
+  const prefs = usePrefs();
 
   // Physical stiffness
   const [axialStiffness, setAxialStiffness] = useState<number>(40000);
@@ -327,6 +331,7 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
   const [activeTool, setActiveTool] = useState<'orbit' | 'pivot' | 'drag'>('orbit');
   const [cameraAction, setCameraAction] = useState<CameraAction | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
+  const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
   const stepCamera = useCallback((kind: CameraActionKind) => {
     setCameraAction((prev) => ({ kind, id: (prev?.id ?? 0) + 1 }));
   }, []);
@@ -955,13 +960,22 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
           fallbackTitle={fileName ?? undefined}
           onChange={chooseSample}
           footer={
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-muted hover:bg-sunken hover:text-ink"
-            >
-              <FileUp className="size-4" strokeWidth={1.75} /> Open a .fold file…
-            </button>
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-muted hover:bg-sunken hover:text-ink"
+              >
+                <FileUp className="size-4" strokeWidth={1.75} /> Open a .fold file…
+              </button>
+              <button
+                type="button"
+                onClick={() => setPhotoDialogOpen(true)}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-muted hover:bg-sunken hover:text-ink"
+              >
+                <ImagePlus className="size-4" strokeWidth={1.75} /> Convert a photo to .fold…
+              </button>
+            </div>
           }
         />
         <div className="hidden xl:block">
@@ -1033,11 +1047,20 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
               />
             </div>
             <CreaseLegend className="mt-3" />
+            <Button size="sm" icon={ImagePlus} className="mt-4 w-full" onClick={() => setPhotoDialogOpen(true)}>
+              From photo
+            </Button>
           </div>
 
           <div className="space-y-4 border-t border-line px-5 py-5">
             <h2 className="text-sm font-semibold text-ink">View</h2>
             <Switch label="Show creases on the model" checked={showCreases} onChange={setShowCreases} />
+            <Switch
+              label="Black paper"
+              description="Flip the paper between black and white"
+              checked={prefs.paper === 'contrast'}
+              onChange={(on) => setPrefs({ paper: on ? 'contrast' : 'design' })}
+            />
             {exact && (
               <p className="text-xs leading-relaxed text-ink-muted">
                 {exact.active
@@ -1406,6 +1429,17 @@ const CreasePatternView: React.FC<{ shared: Shared | null }> = ({ shared }) => {
         </main>
       </div>
       <QuickTour open={tourOpen} onClose={() => setTourOpen(false)} mode="creasePattern" />
+      <PhotoToFoldDialog
+        open={photoDialogOpen}
+        onClose={() => setPhotoDialogOpen(false)}
+        onOpenFold={(prepared, label) => {
+          setSelectedSampleId('custom');
+          setSharedId(null);
+          setFileName(label);
+          setReport(prepared.report);
+          loadFoldModel(prepared.fold);
+        }}
+      />
     </div>
   );
 };
